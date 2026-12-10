@@ -430,6 +430,25 @@ void TTrain::update_sounds(double const Deltatime)
 
 	update_sounds_radio();
 	update_sounds_fmradio(Deltatime);
+	update_sounds_hornhiss();
+}
+
+// the air of the horn valve in the cab (hornhiss:), as long as a horn of the occupied vehicle sounds: the same horns,
+// with the same supply of the air or of the voltage, renderHornSounds() lets sound
+void TTrain::update_sounds_hornhiss()
+{
+	if (false == m_hornhiss.has_value())
+		return;
+	if ((occupied->SoundingHorns(occupied->WarningSignal()) & (horn::low | horn::high)) != 0)
+	{
+		m_hornhiss->pitch(m_hornhiss->m_frequencyoffset + m_hornhiss->m_frequencyfactor);
+		m_hornhiss->gain(m_hornhiss->m_amplitudeoffset + m_hornhiss->m_amplitudefactor);
+		m_hornhiss->play(sound_flags::exclusive | sound_flags::looping);
+	}
+	else
+	{
+		m_hornhiss->stop();
+	}
 }
 
 namespace

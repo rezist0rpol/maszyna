@@ -76,6 +76,7 @@ bool TTrain::LoadMMediaFile(std::string const &asFileName)
 	    {"airsound3:", {rsHissE, internal, EU07_SOUND_CABCONTROLSCUTOFFRANGE, single, sound_parameters::amplitude, 100.0}},
 	    {"airsound4:", {rsHissX, internal, EU07_SOUND_CABCONTROLSCUTOFFRANGE, single, sound_parameters::amplitude, 100.0}},
 	    {"airsound5:", {rsHissT, internal, EU07_SOUND_CABCONTROLSCUTOFFRANGE, single, sound_parameters::amplitude, 100.0}},
+	    {"hornhiss:", {m_hornhiss, internal, EU07_SOUND_CABCONTROLSCUTOFFRANGE, multipart, 0, 100.0}},
 	    {"localbrakesound:", {rsSBHiss, internal, EU07_SOUND_CABCONTROLSCUTOFFRANGE, single, sound_parameters::amplitude, 100.0}},
 	    {"localbrakesound2:", {rsSBHissU, internal, EU07_SOUND_CABCONTROLSCUTOFFRANGE, single, sound_parameters::amplitude, 100.0}},
 	    {"brakesound:", {rsBrake, internal, -1, single, sound_parameters::amplitude | sound_parameters::frequency, 100.0}},
@@ -170,7 +171,8 @@ bool TTrain::LoadMMediaFile(std::string const &asFileName)
 	std::vector<std::reference_wrapper<std::optional<sound_source>>> sounds = {
 	    dsbReverserKey, dsbNastawnikJazdy, dsbNastawnikBocz, dsbSwitch,        dsbPneumaticSwitch, rsHiss,         rsHissU,   rsHissE,   rsHissX,      rsHissT,      rsSBHiss,
 	    rsSBHissU,      rsFadeSound,       rsRunningNoise,   rsResonanceNoise, rsWindSound,        rsHuntingNoise, dsbHasler, dsbBuzzer, dsbBuzzerShp, dsbSlipAlarm, m_distancecounterclear,
-	    m_rainsound,    m_radiostop,       etcsInfoSound,    etcsOverspeedSound, etcsWarningSound,  etcsClickSound};
+	    m_rainsound,    m_radiostop,       etcsInfoSound,    etcsOverspeedSound, etcsWarningSound,  etcsClickSound,
+	    m_hornhiss};
 	for (auto &sound : sounds)
 	{
 		if (sound.get())
@@ -193,7 +195,8 @@ void TTrain::clearCab()
 	std::vector<std::reference_wrapper<std::optional<sound_source>>> sounds = {
 	    dsbReverserKey, dsbNastawnikJazdy, dsbNastawnikBocz, dsbSwitch,        dsbPneumaticSwitch, rsHiss,         rsHissU,   rsHissE,   rsHissX,      rsHissT,      rsSBHiss,
 	    rsSBHissU,      rsFadeSound,       rsRunningNoise,   rsResonanceNoise, rsWindSound,        rsHuntingNoise, dsbHasler, dsbBuzzer, dsbBuzzerShp, dsbSlipAlarm, m_distancecounterclear,
-	    m_rainsound,    m_radiostop,       etcsInfoSound,    etcsOverspeedSound, etcsWarningSound,  etcsClickSound};
+	    m_rainsound,    m_radiostop,       etcsInfoSound,    etcsOverspeedSound, etcsWarningSound,  etcsClickSound,
+	    m_hornhiss};
 	for (auto const &sound : sounds)
 	{
 		if (sound.get())
@@ -512,6 +515,10 @@ bool TTrain::InitializeCab(int NewCabNo, std::string const &asFileName)
 	    {rsHissE, ggBrakeCtrl.model_offset()},
 	    {rsHissX, ggBrakeCtrl.model_offset()},
 	    {rsHissT, ggBrakeCtrl.model_offset()},
+	    {m_hornhiss, ggHornButton.model_offset()},
+	    {m_hornhiss, ggHornLowButton.model_offset()}, // NOTE: fallbacks for cabs with separate buttons for the tones
+	    {m_hornhiss, ggHornHighButton.model_offset()},
+	    {m_hornhiss, caboffset},
 	    {rsSBHiss, ggLocalBrake.model_offset()},
 	    {rsSBHiss, ggBrakeCtrl.model_offset()}, // NOTE: fallback if the local brake model can't be located
 	    {rsSBHissU, ggLocalBrake.model_offset()},

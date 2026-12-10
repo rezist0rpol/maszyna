@@ -271,6 +271,7 @@ class TTrain {
     void update_sounds_resonancenoise( sound_source &Sound ) const;
     void update_sounds_radio();
     void update_sounds_fmradio( double const Deltatime );
+    void update_sounds_hornhiss();
     // the sounds of the ETCS on board, for the state of its supervision and its messages
     void updateEtcsSounds();
     inline
@@ -953,6 +954,8 @@ public: // reszta może by?publiczna
     std::optional<sound_source> rsHissE;
     std::optional<sound_source> rsHissX;
     std::optional<sound_source> rsHissT;
+    // the air let out by the horn valve, heard in the cab as long as a horn of the occupied vehicle sounds (hornhiss: of the .mmd)
+    std::optional<sound_source> m_hornhiss;
     std::optional<sound_source> rsSBHiss;
     std::optional<sound_source> rsSBHissU;
     std::optional<sound_source> rsBrake;
