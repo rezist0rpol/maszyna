@@ -92,6 +92,7 @@ void vulkan14_renderer::take_state(vulkan14_renderer const &Main)
 	m_fogrange = Main.m_fogrange;
 	m_billboardgeometry = Main.m_billboardgeometry;
 	m_glaretexture = Main.m_glaretexture;
+	m_arcsparktextures = Main.m_arcsparktextures;
 	m_motionhistory = Main.m_motionhistory;
 	m_cabfuture = Main.m_cabfuture;
 	m_cablamplit = Main.m_cablamplit;

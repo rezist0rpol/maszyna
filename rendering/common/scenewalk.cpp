@@ -3249,6 +3249,21 @@ void scene_walk::Render_arcs(TDynamicObject const *Dynamic)
 		// added to what is behind it like the glare of a lamp, a flash rather than a sprite
 		walk_additive(true);
 		walk_draw(m_billboardgeometry);
+		// the spark itself over the glow: the jagged threads of the discharge and the drops of molten metal flying off it, one of the
+		// sprites turned anew at each flash of the flicker, so it jumps the way an arc does rather than sits as a lamp
+		auto const spark{gfx::arc_spark_shape(reinterpret_cast<std::uintptr_t>(Dynamic), index, Timer::GetTime(), static_cast<int>(m_arcsparktextures.size()))};
+		auto const sparktexture{m_arcsparktextures[static_cast<std::size_t>(spark.shape)]};
+		if (sparktexture != null_handle)
+		{
+			::glRotatef(spark.angle, 0.f, 0.f, 1.f);
+			// larger than the glow: the threads reach out past it, the more so the stronger the arc
+			auto const sparkscale{(0.35f + 0.5f * strength) / scale};
+			::glScalef(sparkscale, sparkscale, sparkscale);
+			walk_texture(0, sparktexture);
+			// whiter in its core than the glow, the blue of the threads is in the sprite
+			model_ubs.param[0] = glm::vec4(glm::vec3{2.6f, 3.0f, 3.8f} * std::min(strength * 1.4f, 1.5f), std::min(strength * 1.4f, 1.f));
+			walk_draw(m_billboardgeometry);
+		}
 		walk_additive(false);
 		::glPopMatrix();
 	}

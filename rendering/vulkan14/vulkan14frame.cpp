@@ -299,6 +299,12 @@ void vulkan14_renderer::init_frame_data()
 	// preload some common textures
 	WriteLog("Loading common gfx data...");
 	m_glaretexture = Fetch_Texture("fx/lightglare");
+	for (std::size_t shape = 0; shape < m_arcsparktextures.size(); ++shape)
+	{
+		// optional: a scenery without the files draws only the glow of the arcs
+		if (FileExists({std::string(paths::textures) + "fx/arcspark" + std::to_string(shape)}, {".dds", ".png"}).first.empty() == false)
+			m_arcsparktextures[shape] = Fetch_Texture("fx/arcspark" + std::to_string(shape));
+	}
 	m_suntexture = Fetch_Texture("fx/sun");
 	m_moontexture = Fetch_Texture("fx/moon");
 	m_smoketexture = Fetch_Texture("fx/smoke");

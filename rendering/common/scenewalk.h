@@ -642,6 +642,8 @@ class scene_walk
 	// the quad of the glare of lamps and its texture
 	gfx::geometry_handle m_billboardgeometry{0, 0};
 	texture_handle m_glaretexture{-1};
+	// the sprites of the sparks of the arcs at the pantographs (fx/arcspark0..3, optional: without them only the glow is drawn)
+	std::array<texture_handle, 4> m_arcsparktextures{null_handle, null_handle, null_handle, null_handle};
 	// the walk's own TDynamicObject::renderme, and what it put off (set_renderme(), Release_Deferred())
 	std::unordered_map<TDynamicObject const *, bool> m_renderme;
 	std::optional<std::pair<glm::dvec3, double>> m_deferredrelease;

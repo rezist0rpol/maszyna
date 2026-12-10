@@ -11,6 +11,7 @@
 #include "vehicle.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -443,4 +444,35 @@ TEST_CASE("arc flicker: the same for the billboard and the light, not of the eng
 	// the pantographs of a vehicle, and the vehicles, flicker apart
 	CHECK(gfx::arc_flicker(vehicle, 0, 12.34) != gfx::arc_flicker(vehicle, 1, 12.34));
 	CHECK(gfx::arc_flicker(vehicle, 0, 12.34) != gfx::arc_flicker(vehicle + 64, 0, 12.34));
+}
+
+TEST_CASE("arc spark: a sprite and a turn of its own at each flash, all the sprites used, steady within a flash") {
+	std::uintptr_t const vehicle{0x12345678};
+	auto const before{Random()};
+	test::reseed_random();
+	auto const once{gfx::arc_spark_shape(vehicle, 0, 12.34, 4)};
+	auto const again{gfx::arc_spark_shape(vehicle, 0, 12.34, 4)};
+	CHECK(once.shape == again.shape);
+	CHECK(once.angle == again.angle);
+	CHECK(Random() == before);
+	auto const within{gfx::arc_spark_shape(vehicle, 0, 12.0 + 0.5 / gfx::ARC_FLICKER_RATE, 4)};
+	CHECK(gfx::arc_spark_shape(vehicle, 0, 12.0, 4).angle == within.angle);
+	std::array<int, 4> used{};
+	auto turns{0};
+	for (int tick = 0; tick < 2000; ++tick)
+	{
+		auto const spark{gfx::arc_spark_shape(vehicle, 0, tick / gfx::ARC_FLICKER_RATE, 4)};
+		REQUIRE(spark.shape >= 0);
+		REQUIRE(spark.shape < 4);
+		CHECK(spark.angle >= 0.f);
+		CHECK(spark.angle < 360.f);
+		++used[static_cast<std::size_t>(spark.shape)];
+		turns += (spark.angle > 180.f ? 1 : 0);
+	}
+	for (auto const count : used)
+		CHECK(count > 350);
+	CHECK(turns > 800);
+	CHECK(turns < 1200);
+	// no sprites: the first, which isn't drawn
+	CHECK(gfx::arc_spark_shape(vehicle, 0, 12.34, 0).shape == 0);
 }
