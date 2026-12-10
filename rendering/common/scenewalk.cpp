@@ -3245,7 +3245,7 @@ void scene_walk::Render_arcs(TDynamicObject const *Dynamic)
 		walk_program(walk_shader::billboard);
 		walk_texture(0, m_glaretexture);
 		// blue-white and brighter than white, the bloom of the post processing takes it further
-		model_ubs.param[0] = glm::vec4(glm::vec3{1.5f, 2.5f, 4.6f} * strength, std::min(strength, 1.f));
+		model_ubs.param[0] = glm::vec4(glm::vec3{0.9f, 1.5f, 2.8f} * strength, std::min(strength, 1.f));
 		// added to what is behind it like the glare of a lamp, a flash rather than a sprite
 		walk_additive(true);
 		walk_draw(m_billboardgeometry);
@@ -3257,11 +3257,12 @@ void scene_walk::Render_arcs(TDynamicObject const *Dynamic)
 		{
 			::glRotatef(spark.angle, 0.f, 0.f, 1.f);
 			// larger than the glow: the threads reach out past it, the more so the stronger the arc
-			auto const sparkscale{(0.35f + 0.5f * strength) / scale};
+			auto const sparkscale{(0.5f + 0.7f * strength) / scale};
 			::glScalef(sparkscale, sparkscale, sparkscale);
 			walk_texture(0, sparktexture);
-			// whiter in its core than the glow, the blue of the threads is in the sprite
-			model_ubs.param[0] = glm::vec4(glm::vec3{2.6f, 3.0f, 3.8f} * std::min(strength * 1.4f, 1.5f), std::min(strength * 1.4f, 1.f));
+			// whiter in its core than the glow, the blue of the threads is in the sprite;
+			// even the small arcs plainly seen: the threads go over the glow and the bloom, the strength sets their light only from a floor
+			model_ubs.param[0] = glm::vec4(glm::vec3{3.5f, 4.0f, 5.0f} * (0.6f + 1.6f * strength), 1.f);
 			walk_draw(m_billboardgeometry);
 		}
 		walk_additive(false);
