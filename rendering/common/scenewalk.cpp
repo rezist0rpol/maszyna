@@ -3233,18 +3233,19 @@ void scene_walk::Render_arcs(TDynamicObject const *Dynamic)
 			center -= glm::vec4(glm::vec3(center) * (0.3f / distance), 0.f);
 		// the flicker of its light as well (gfx::local_lights)
 		auto const flicker{gfx::arc_flicker(reinterpret_cast<std::uintptr_t>(Dynamic), index, Timer::GetTime())};
-		auto const strength{std::clamp(pantograph->arc * flicker * Global.physics_weather.arc_brightness, 0.f, 1.f)};
+		// the small arcs of a strip running under a current are about 0.1..0.6, the large ones of the breaks up to 1.5
+		auto const strength{std::clamp(pantograph->arc * flicker * Global.physics_weather.arc_brightness, 0.f, 1.5f)};
 		::glPushMatrix();
 		::glLoadIdentity();
 		::glTranslatef(center.x, center.y, center.z);
 		::glRotated(std::atan2(center.x, center.z) * 180.0 / M_PI, 0.0, 1.0, 0.0);
 		// the billboard is 2.5 m across: the flash some 0.6..1 m
-		auto const scale{0.25f + 0.15f * strength};
+		auto const scale{0.12f + 0.3f * strength};
 		::glScalef(scale, scale, scale);
 		walk_program(walk_shader::billboard);
 		walk_texture(0, m_glaretexture);
 		// blue-white and brighter than white, the bloom of the post processing takes it further
-		model_ubs.param[0] = glm::vec4(glm::vec3{2.4f, 2.8f, 3.4f} * strength, strength);
+		model_ubs.param[0] = glm::vec4(glm::vec3{1.5f, 2.5f, 4.6f} * strength, std::min(strength, 1.f));
 		// added to what is behind it like the glare of a lamp, a flash rather than a sprite
 		walk_additive(true);
 		walk_draw(m_billboardgeometry);

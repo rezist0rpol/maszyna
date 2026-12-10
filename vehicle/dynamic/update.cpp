@@ -725,6 +725,10 @@ void TDynamicObject::updatePantograph( int const i, int const activepantographs,
     PantDiff = p->PantTraction - p->PantWys; // docelowy-aktualny
     // the ice on the wire breaks the contact of a pantograph touching it now and then
     auto const icebreak { ( PantDiff < 0.01 ) && wire_ice_break( *p, i, activepantographs, fPantCurrent, dt1 ) };
+    if( ( PantDiff >= 0.01 ) && ( p->contact_break <= 0.0 ) ) {
+        // off the wire: the small arcs of the running strip go out with the contact
+        p->arc = 0.f;
+    }
     updatePantographVoltage( i, p, PantDiff, icebreak, fPantCurrent, fCurrent, dt1 );
     updatePantographMotion( i, p, PantDiff, dt1 );
 }

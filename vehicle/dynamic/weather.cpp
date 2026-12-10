@@ -186,23 +186,47 @@ bool TDynamicObject::wire_ice_break( TAnimPant &Pantograph, int const Index, int
     // the first pantograph on the wire in the direction of the travel scrapes the ice off for the ones behind it
     auto const leading { ( Activepantographs < 2 ) || ( Pantograph.vPos.x * physics->V() >= 0.0 ) };
     if( auto const rate { weather_physics::break_rate( settings, ice, snow.plaster(), physics->V(), leading ) };
-        ( rate <= 0.0 ) || ( Random() >= rate * Deltatime ) ) { return false; }
+        ( rate <= 0.0 ) || ( Random() >= rate * Deltatime ) ) {
+        // no break: the strip running along the iced wire under a current keeps striking small arcs, as large as the current
+        running_wire_arc( Pantograph, Index, ice, Current, Deltatime );
+        return false;
+    }
     Pantograph.contact_break = weather_physics::break_length( settings, ice, Random() );
     Pantograph.contact_broken = true;
     ++contact_breaks;
-    // a break under a current strikes an arc
-    Pantograph.arc = ( settings.arcs ? static_cast<float>( weather_physics::arc_strength( Current ) ) : 0.f );
+    // a break under a current strikes a large arc
+    Pantograph.arc = ( settings.arcs ? static_cast<float>( weather_physics::break_arc( Current ) ) : 0.f );
     if( Pantograph.arc > 0.f ) {
         Pantograph.arc_position = pantograph_head( Pantograph );
         if( Index < static_cast<int>( m_pantographsounds.size() ) ) {
             auto &sound { m_pantographsounds[ Index ].arc };
             if( false == sound.empty() ) {
-                sound.gain( 0.4f + 0.6f * Pantograph.arc );
+                sound.gain( std::min( 0.4f + 0.4f * Pantograph.arc, 1.f ) );
                 sound.play();
             }
         }
     }
     return true;
+}
+
+void TDynamicObject::running_wire_arc( TAnimPant &Pantograph, int const Index, double const Wireice, double const Current, double const Deltatime ) {
+
+    Pantograph.arc = (
+        Global.physics_weather.arcs ?
+            static_cast<float>( weather_physics::running_arc( Wireice, Current, physics->V() ) ) :
+            0.f );
+    if( Pantograph.arc <= 0.f ) { return; }
+    // it sputters: brighter and dimmer from one step to the next, now and then a little larger
+    auto const sputter { Random() };
+    Pantograph.arc *= static_cast<float>( 0.4 + 0.9 * sputter * sputter );
+    Pantograph.arc_position = pantograph_head( Pantograph );
+    // its crackle now and then, more often and louder with the arc
+    if( ( Index >= static_cast<int>( m_pantographsounds.size() ) ) || ( Random() >= 3.0 * Pantograph.arc * Deltatime ) ) { return; }
+    auto &sound { m_pantographsounds[ Index ].arc };
+    if( false == sound.empty() ) {
+        sound.gain( 0.15f + 0.4f * Pantograph.arc );
+        sound.play();
+    }
 }
 
 glm::dvec3 TDynamicObject::pantograph_head( TAnimPant const &Pantograph ) const {

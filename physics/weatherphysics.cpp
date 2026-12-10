@@ -172,6 +172,22 @@ double arc_strength(double const Current)
 	return smoothstep(20.0, 600.0, std::abs(Current));
 }
 
+double running_arc(double const Wireice, double const Current, double const Speed)
+{
+	auto const current{arc_strength(Current)};
+	if (current <= 0.0)
+		return 0.0;
+	auto const ice{smoothstep(0.1e-3, 1.0e-3, Wireice)};
+	auto const moving{smoothstep(0.5, 4.0, std::abs(Speed))};
+	return ice * moving * (0.12 + 0.5 * current);
+}
+
+double break_arc(double const Current)
+{
+	auto const current{arc_strength(Current)};
+	return current > 0.0 ? 0.7 + 0.8 * current : 0.0;
+}
+
 double break_rate(settings const &Settings, double const Wireice, double const Plaster, double const Speed, bool const Leading)
 {
 	auto const ice{Wireice * 1000.0}; // mm

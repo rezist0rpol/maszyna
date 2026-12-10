@@ -276,7 +276,7 @@ void gfx::local_lights::gather(glm::dvec3 const &Camera, scene::basic_region &Re
 					arc.position = pantograph->arc_position;
 					// the arc flickers, as its billboard does (scene_walk::Render_arcs())
 					auto const flicker{gfx::arc_flicker(reinterpret_cast<std::uintptr_t>(vehicle), index, Timer::GetTime())};
-					arc.color = glm::vec3{0.70f, 0.82f, 1.00f} * (60.f * Global.physics_weather.arc_brightness * pantograph->arc * flicker);
+					arc.color = glm::vec3{0.42f, 0.66f, 1.00f} * (60.f * Global.physics_weather.arc_brightness * pantograph->arc * flicker);
 					arc.range = std::min(light_range(arc.color), 60.f);
 					arc.radius = 0.05f;
 					arc.soft_falloff = true;

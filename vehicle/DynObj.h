@@ -714,6 +714,8 @@ private:
     TWeatherParam weather_around( TTrackParam const &Track ) const;
     // whether the ice on the wire breaks the contact of a pantograph in this step (physics.weather.pantographs)
     bool wire_ice_break( TAnimPant &Pantograph, int const Index, int const Activepantographs, double const Current, double const Deltatime );
+    // between the breaks: the small arcs of the strip running along an iced wire under a current (physics.weather.arcs)
+    void running_wire_arc( TAnimPant &Pantograph, int const Index, double const Wireice, double const Current, double const Deltatime );
   public:
     // where the strip of a pantograph meets the wire, world space
     glm::dvec3 pantograph_head( TAnimPant const &Pantograph ) const;

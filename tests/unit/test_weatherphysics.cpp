@@ -275,6 +275,14 @@ TEST_CASE("weather physics: the glaze breaks the contact most, the soft rime lea
 	CHECK(weather_physics::arc_strength(0.0) == 0.0);
 	CHECK(weather_physics::arc_strength(-800.0) == 1.0);
 	CHECK(weather_physics::arc_strength(300.0) > 0.3);
+	// the running arcs: none on a coast, at a standstill or on a bare wire; larger with the current, smaller than those of the breaks
+	CHECK(weather_physics::running_arc(1.0e-3, 0.0, 20.0) == 0.0);
+	CHECK(weather_physics::running_arc(1.0e-3, 500.0, 0.0) == 0.0);
+	CHECK(weather_physics::running_arc(0.0, 500.0, 20.0) == 0.0);
+	CHECK(weather_physics::running_arc(1.0e-3, 600.0, 20.0) > weather_physics::running_arc(1.0e-3, 100.0, 20.0));
+	CHECK(weather_physics::running_arc(1.0e-3, 600.0, 20.0) < weather_physics::break_arc(600.0));
+	CHECK(weather_physics::break_arc(0.0) == 0.0);
+	CHECK(weather_physics::break_arc(600.0) > 1.0);
 	CHECK(weather_physics::arc_strength(300.0) < 0.7);
 }
 

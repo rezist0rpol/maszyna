@@ -228,6 +228,12 @@ double contact_ice(settings const &Settings, double Glaze, double Rimehard, doub
 // how strong the arc struck by a break of the contact is, 0..1, by the current the pantograph carried, A: none on a coast, a full one
 // from some 600 A
 double arc_strength(double Current);
+// the arc a pantograph keeps striking while it runs under a current along an iced wire, between the breaks, 0..~0.6: it
+// grows with the current (arc_strength()), needs the strip moving along the wire and enough ice on it (Wireice, m, as
+// contact_ice() gives it). the breaks strike the larger ones (break_arc())
+double running_arc(double Wireice, double Current, double Speed);
+// the arc a break of the contact strikes under a current, 0 without one, 0.7..1.5 with
+double break_arc(double Current);
 
 // how many times a second the ice on the wire breaks the contact of a pantograph: Wireice the radial thickness of the ice, m, Plaster
 // the snow stuck to the vehicle, 0..1 (on the pantograph, it presses it less), Speed m/s, Leading the first pantograph on the wire
