@@ -10,6 +10,7 @@ http://mozilla.org/MPL/2.0/.
 #pragma once
 
 #include "audio/audio.h"
+#include "audio/soundmotion.h"
 #include "audio/outputfollow.h"
 #include "audio/fmradio.h"
 #include "audio/startsample.h"
@@ -89,7 +90,8 @@ struct openal_source {
     openal_source &bind( sound_source *Controller, uint32_sequence Sounds, Iterator_ First, Iterator_ Last );
 
     void play();
-    void update( double const Deltatime, glm::vec3 const &Listenervelocity );
+    // Simulated: the seconds of the simulation gone since the update before, see audio::motion_tracker
+    void update( double const Deltatime, glm::vec3 const &Listenervelocity, double const Simulated = -1.0 );
     void sync_with( sound_properties const &State );
     void stop();
     void loop( bool const State );
@@ -99,6 +101,10 @@ struct openal_source {
 
 private:
     double update_deltatime { 0.0 };
+    double update_simulated { -1.0 };
+    glm::vec3 listener_velocity { 0.f }; // what a sound just started goes at until its own movement is known
+    bool motion_pending { false }; // the movement of the sound is told once in an update of the renderer
+    motion_tracker motion; // the places of the sound, for its velocity
     float pitch_variation { 1.f };
     float sound_range { 50.f };
     glm::vec3 sound_distance { 0.f };
@@ -134,7 +140,12 @@ public:
     }
 
     void erase( sound_source const *Controller );
-    void update( double const Deltatime );
+    // Simulated: the seconds of the simulation the drawn frame ran (none: 0), by which the velocities of the sounds
+    // of the vehicles are told. negative: not known, they are told by the drawn frames as they used to be
+    void update( double const Deltatime, double const Simulated = -1.0 );
+    // the vehicle the listener goes with (in a cab, with a camera riding outside) and where it is, before update():
+    // the listener then moves as the vehicle does, for the Doppler effect. nullptr: it goes on its own, as the camera does
+    void listener_carrier( void const *Vehicle, glm::dvec3 const &Place );
     // provides access to the broadcast radio receiver
     audio::fm_radio &fmradio() { return m_fmradio; }
 
@@ -179,7 +190,11 @@ private:
     ALCdevice *m_device { nullptr };
     ALCcontext *m_context { nullptr };
     bool m_ready { false };
-    glm::vec3 m_listenervelocity;
+    glm::vec3 m_listenervelocity { 0.f };
+    void const *m_carrier { nullptr }; // the vehicle the listener goes with: told apart only, never read
+    glm::dvec3 m_carrierplace { 0.0 };
+    motion_tracker m_carriermotion; // the movement of that vehicle
+    motion_tracker m_listenermotion; // the movement of the camera on its own
     bool m_freeflymode { true };
     bool m_windowopen { true };
     int m_activecab { 0 };
@@ -226,4 +241,4 @@ private:
 extern openal_renderer renderer;
 extern bool event_volume_change;
 
-} // namespace audio
+} // namespace audio

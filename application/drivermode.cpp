@@ -204,6 +204,7 @@ bool driver_mode::update()
 	Timer::subsystem.sim_total.start();
 
 	double const deltatime = Timer::GetDeltaTime(); // 0.0 gdy pauza
+	m_simulatedtime = 0.0;
 
 	Timer::subsystem.sim_scripting.start();
 	simulation::State.update_clocks();
@@ -230,6 +231,7 @@ bool driver_mode::update()
 	else if (deltatime != 0.0 || false == simulation::is_ready)
 	{
 		update_simulation(deltatime);
+		m_simulatedtime = deltatime;
 	}
 
 	// render time routines follow:
@@ -370,7 +372,14 @@ bool driver_mode::update()
 	// stay unmade
 	if (false == Global.test.enabled)
 		simulation::update_chunks();
-	audio::renderer.update(Global.iPause ? 0.0 : deltarealtime);
+	{
+		// the vehicle the listener goes with: in a cab, or with a camera riding outside. the eye of the trackside view stands
+		// by the track, and a camera without a vehicle goes on its own. the velocities of the sounds are told by the time of
+		// the simulation the drawn frame ran: the vehicles move with its frames, not with the drawn ones
+		auto const *carrier{(false == DebugCameraFlag && false == (consist_view_active() && m_externalviewmode == view::trackside)) ? Camera.m_owner : nullptr};
+		audio::renderer.listener_carrier(carrier, carrier != nullptr ? carrier->GetPosition() : glm::dvec3{});
+	}
+	audio::renderer.update(Global.iPause ? 0.0 : deltarealtime, m_simulatedtime);
 	Timer::subsystem.loop_audio.stop();
 
 	// with physics.fixedstep the smoke comes from where the vehicles are drawn, around Render()
@@ -465,6 +474,8 @@ void driver_mode::exit()
 	m_railsinging.stop();
 	// the other modes keep the time of the simulation by the frames drawn
 	Timer::set_simulation_frames(false);
+	// and their listener goes on its own, as their camera does
+	audio::renderer.listener_carrier(nullptr, glm::dvec3{});
 }
 
 void driver_mode::push_editor()
@@ -739,6 +750,7 @@ void driver_mode::update_simulation_fixed(double const Deltatime)
 {
 	auto const plan{simulation::fixed_step::plan_frames(m_fixedstepaccumulator, Deltatime, Global.fTimeSpeed)};
 	m_fixedstepaccumulator = plan.leftover;
+	m_simulatedtime = plan.frames * simulation::fixed_step::frame;
 	for (int frame = 0; frame < plan.frames; ++frame)
 	{
 		auto const last{frame + 1 == plan.frames};

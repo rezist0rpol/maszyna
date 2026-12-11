@@ -143,6 +143,7 @@ private:
     int iPause { 0 }; // wykrywanie zmian w zapauzowaniu
     double m_fixedstepaccumulator { 0.0 }; // with physics.fixedstep: the simulation time not yet taken by a step of the physics
     double m_drawnleftover { 0.0 }; // with physics.fixedstep: the accumulator as of the moment the frame is drawn, see fixed_step::drawn_leftover()
+    double m_simulatedtime { 0.0 }; // the seconds of the simulation the drawn frame ran, by which the velocities of the sounds are told
 	command_relay m_relay;
 	std::string change_train; // train name awaiting entering
 	bool m_editorpending { false }; // scenery was opened for editing, switch to the editor after the initial update

@@ -847,6 +847,7 @@ add_library(eu07_settings INTERFACE)
 set(CORE_SOURCES
 "world/TrackBlendWeigh.cpp"
 "audio/startsample.cpp"
+"audio/soundmotion.cpp"
 "audio/railsingingmodel.cpp"
 "physics/friction.cpp"
 "physics/weatherphysics.cpp"

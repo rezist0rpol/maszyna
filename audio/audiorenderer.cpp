@@ -149,17 +149,6 @@ std::optional<std::string> openal_library_path() {
 } // namespace
 
 float const EU07_SOUND_CUTOFFRANGE { 3000.f }; // 2750 m = max expected emitter spawn range, plus safety margin
-float const EU07_SOUND_VELOCITYLIMIT { 250 / 3.6f }; // 343 m/sec ~= speed of sound; arbitrary limit of 250 km/h
-
-// potentially clamps length of provided vector to 343 meters
-// TBD: make a generic method for utilities out of this
-glm::vec3
-limit_velocity( glm::vec3 const &Velocity ) {
-
-    auto const ratio { glm::length( Velocity ) / EU07_SOUND_VELOCITYLIMIT };
-
-    return ratio > 1.f ? Velocity / ratio : Velocity;
-}
 
 // starts playback of queued buffers
 void
@@ -193,9 +182,12 @@ openal_source::stop() {
 
 // updates state of the source
 void
-openal_source::update( double const Deltatime, glm::vec3 const &Listenervelocity ) {
+openal_source::update( double const Deltatime, glm::vec3 const &Listenervelocity, double const Simulated ) {
 
     update_deltatime = Deltatime; // cached for time-based processing of data from the controller
+    update_simulated = Simulated;
+    listener_velocity = Listenervelocity;
+    motion_pending = Deltatime > 0.0;
     if( sound_range < 0.0 ) {
         sound_velocity = Listenervelocity; // cached for doppler shift calculation
     }
@@ -252,13 +244,17 @@ openal_source::sync_with( sound_properties const &State ) {
         return;
     }
     // velocity
-    if( update_deltatime > 0.0
-     && sound_range >= 0
-     && properties.location != glm::dvec3() ) {
-        // after sound position was initialized we can start velocity calculations
-        sound_velocity = limit_velocity( ( State.location - properties.location ) / update_deltatime );
+    if( sound_range >= 0
+     && motion_pending ) {
+        // told by the time of the simulation, not of the drawn frame: the vehicles move with the frames of the simulation
+        // (audio::motion_tracker). a sound just started goes as the listener does until its own movement is known
+        if( false == motion.placed() ) {
+            motion.reset( listener_velocity );
+        }
+        sound_velocity = motion.update( State.location, update_simulated, update_deltatime );
+        motion_pending = false;
     }
-    // NOTE: velocity at this point can be either listener velocity for global sounds, actual sound velocity, or 0 if sound position is yet unknown
+    // NOTE: velocity at this point can be either listener velocity for global sounds, or the velocity of the sound itself
     ::alSourcefv( id, AL_VELOCITY, glm::value_ptr( sound_velocity ) );
 
     // location
@@ -631,9 +627,22 @@ openal_renderer::erase( sound_source const *Controller ) {
     }
 }
 
+// the vehicle the listener goes with from now on, and where it is
+void
+openal_renderer::listener_carrier( void const *Vehicle, glm::dvec3 const &Place ) {
+
+    if( Vehicle != m_carrier ) {
+        // another vehicle, or none any more: its movement is known from its next place on. until then the listener
+        // keeps the velocity it has
+        m_carriermotion.reset( Vehicle != nullptr ? m_listenervelocity : glm::vec3 { 0.f } );
+        m_carrier = Vehicle;
+    }
+    m_carrierplace = Place;
+}
+
 // updates state of all active emitters
 void
-openal_renderer::update( double const Deltatime ) {
+openal_renderer::update( double const Deltatime, double const Simulated ) {
 
     // buffers of sound files decoded in the background since the last update
     m_buffers.update();
@@ -690,29 +699,39 @@ openal_renderer::update( double const Deltatime ) {
     ::alListenerfv( AL_ORIENTATION, orientation );
     // velocity
     if( Deltatime > 0 ) {
-        auto cameramove { cameraposition - cached_camerapos };
         cached_camerapos = cameraposition;
         // intercept sudden user-induced camera jumps...
+        auto jumped { false };
         // ...from free fly mode change
         if( m_freeflymode != FreeFlyModeFlag ) {
             m_freeflymode = FreeFlyModeFlag;
-            cameramove = glm::dvec3{ 0.0 };
+            jumped = true;
         }
         // ...from jump between cab and window/mirror view
         if( m_windowopen != Global.CabWindowOpen ) {
             m_windowopen = Global.CabWindowOpen;
-            cameramove = glm::dvec3{ 0.0 };
+            jumped = true;
         }
         // ... from cab change
         if( simulation::Train != nullptr && simulation::Train->iCabn != m_activecab ) {
             m_activecab = simulation::Train->iCabn;
-            cameramove = glm::dvec3{ 0.0 };
+            jumped = true;
         }
-        // ... from camera jump to another location
-        if( glm::length2( cameramove ) > sq(100.0)) { // length2 is better than length for comparing because it does not require sqrt function
-            cameramove = glm::dvec3{ 0.0 };
+        if( m_carrier != nullptr ) {
+            // carried by a vehicle (in a cab, with a camera riding outside): the listener goes as the vehicle does. neither
+            // the shake of the camera, nor its turns round the vehicle, nor the steps the frames of the simulation move both
+            // by make a Doppler effect of their own
+            m_listenervelocity = m_carriermotion.update( m_carrierplace, Simulated, Deltatime );
+            m_listenermotion.reset();
         }
-        m_listenervelocity = limit_velocity( cameramove / Deltatime );
+        else {
+            // on its own (flown by hand, standing by the track): as its place changes from one drawn frame to the next.
+            // a jump of the camera to another location (farther than audio::jump_distance) is no movement either
+            if( jumped ) {
+                m_listenermotion.reset();
+            }
+            m_listenervelocity = m_listenermotion.update( cameraposition, -1.0, Deltatime );
+        }
 
         ::alListenerfv( AL_VELOCITY, reinterpret_cast<ALfloat const *>( glm::value_ptr( m_listenervelocity ) ) );
     }
@@ -721,7 +740,7 @@ openal_renderer::update( double const Deltatime ) {
     auto source { std::begin( m_sources ) };
     while( source != std::end( m_sources ) ) {
         // update each source
-        source->update( Deltatime, m_listenervelocity );
+        source->update( Deltatime, m_listenervelocity, Simulated );
         // if after the update the source isn't playing, put it away on the spare stack, it's done
         if( false == source->is_playing ) {
             source->clear();
