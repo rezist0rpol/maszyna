@@ -86,6 +86,8 @@ struct settings
 	float break_wet_snow{0.5f};
 	// how bright the arcs are, 1 as measured
 	float arc_brightness{1.f};
+	// how large the sparks of the arcs are drawn, 1 as made
+	float arc_spark_size{1.f};
 };
 
 // the entries of eu07.ini, the window and the export of the settings take them from here: the key, the label, the member, the range
@@ -121,7 +123,7 @@ inline constexpr std::array<bool_parameter, 13> bool_parameters{{
     {"physics.weather.wetsnow", "Wet snow on the wires", &settings::wet_snow},
 }};
 
-inline constexpr std::array<float_parameter, 27> float_parameters{{
+inline constexpr std::array<float_parameter, 28> float_parameters{{
     {"physics.weather.wet", "Adhesion, wet rail", &settings::wet, 0.3f, 1.f, "%.2f"},
     {"physics.weather.emulsion", "Adhesion, first water on a dirty rail", &settings::emulsion, 0.3f, 1.f, "%.2f"},
     {"physics.weather.ice", "Adhesion, ice on the rail", &settings::ice, 0.1f, 1.f, "%.2f"},
@@ -149,6 +151,7 @@ inline constexpr std::array<float_parameter, 27> float_parameters{{
     {"physics.weather.breakrimesoft", "Breaks of the contact by the soft rime", &settings::break_rime_soft, 0.f, 2.f, "%.2f"},
     {"physics.weather.breakwetsnow", "Breaks of the contact by the wet snow", &settings::break_wet_snow, 0.f, 2.f, "%.2f"},
     {"physics.weather.arcbrightness", "Brightness of the arcs", &settings::arc_brightness, 0.f, 4.f, "%.2f"},
+    {"physics.weather.arcsparksize", "Size of the sparks of the arcs", &settings::arc_spark_size, 0.f, 4.f, "%.2f"},
 }};
 
 // what lies on the head of a rail in the open, 0..1 each: the water, the dirt of a dry spell (rust, oil, the dust of the brakes),

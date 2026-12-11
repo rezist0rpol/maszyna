@@ -3256,13 +3256,14 @@ void scene_walk::Render_arcs(TDynamicObject const *Dynamic)
 		if (sparktexture != null_handle)
 		{
 			::glRotatef(spark.angle, 0.f, 0.f, 1.f);
-			// larger than the glow: the threads reach out past it, the more so the stronger the arc
-			auto const sparkscale{(0.5f + 0.7f * strength) / scale};
+			// small at the low currents of a strip running on an iced wire, out past the glow at the large arcs of the breaks: grows
+			// with the square of the strength (some 0.3 m across at 0.15, 0.7 m at 0.6, 3.3 m at 1.5)
+			auto const sparkscale{(0.1f + 0.55f * strength * strength) * Global.physics_weather.arc_spark_size / scale};
 			::glScalef(sparkscale, sparkscale, sparkscale);
 			walk_texture(0, sparktexture);
 			// whiter in its core than the glow, the blue of the threads is in the sprite;
-			// even the small arcs plainly seen: the threads go over the glow and the bloom, the strength sets their light only from a floor
-			model_ubs.param[0] = glm::vec4(glm::vec3{3.5f, 4.0f, 5.0f} * (0.6f + 1.6f * strength), 1.f);
+			// the threads plainly over the glow and the bloom, from a floor even at the small arcs
+			model_ubs.param[0] = glm::vec4(glm::vec3{3.5f, 4.0f, 5.0f} * (0.35f + 1.3f * strength), std::min(0.5f + strength, 1.f));
 			walk_draw(m_billboardgeometry);
 		}
 		walk_additive(false);
