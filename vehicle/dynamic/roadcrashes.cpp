@@ -165,8 +165,8 @@ void RoadCrashes::start(Hit const &hit)
 	}
 	heardLast[kind] = pick;
 	// a free emitter, else the next in turn, whose sound is cut
-	auto const free{std::ranges::find_if(voices, [](auto const &voice) { return voice == nullptr || false == voice->is_playing(); })};
-	auto &voice{free != voices.end() ? *free : voices[nextVoice]};
+	auto const idle{std::ranges::find_if(voices, [](auto const &emitter) { return emitter == nullptr || false == emitter->is_playing(); })};
+	auto &voice{idle != voices.end() ? *idle : voices[nextVoice]};
 	nextVoice = (nextVoice + 1) % voices.size();
 	// made anew: the soundproofing an emitter worked out for a listener stays with it, whoever carries it after
 	voice = std::make_unique<sound_source>(sound_placement::custom, hearingRange);

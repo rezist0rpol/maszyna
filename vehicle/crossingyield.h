@@ -120,12 +120,12 @@ inline constexpr double freeWay{1.0e6};
 std::optional<Stop> StopBefore(std::span<Crossing const> Crossings, double Length, double WayOut = freeWay);
 
 // [m] the WayOut of StopBefore() for a road vehicle Length [m] long: up to a vehicle standing ahead on its way, Queue [m] ahead
-// of its front, and up to where the road tells it to stop (a signal at stop, a track closed to it), Stop [m] ahead as its
+// of its front, and up to where the road tells it to stop (a signal at stop, a track closed to it), Told [m] ahead as its
 // driver reckons it; freeWay for either that isn't there. the driver of a car stops it with its front up to its length past
 // such a place (a car told to stop 2.1 m short of the axis of a track stood with its nose 0.9 m inside the way of the trains
 // there), so the front is taken to stop a length short of it: a stop told on the rails or just past them makes the car wait
 // before them, as the stop lines of a crossing do
-double WayOut(double Queue, double Stop, double Length);
+double WayOut(double Queue, double Told, double Length);
 
 // [m] how far Point is ahead of End along Heading, in the plan; Heading is of unit length and lies level at End
 // (world_geometry::level_vector, no height on the plane). on a bend a point of the road is never further ahead this way than along

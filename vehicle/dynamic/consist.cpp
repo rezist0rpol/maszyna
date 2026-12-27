@@ -431,11 +431,11 @@ gatherCrossings( RoadZones const &Zones, TTrack const &Track, int const Directio
     }
     for( auto const *crossing : *crossings ) {
         auto const edges { crossing_yield::EdgesOf( Direction, crossing->roadFrom, crossing->roadTo ) };
-        auto const exit { ahead( Track, edges.exit ) };
-        if( exit < -Behind ) {
+        auto const leaves { ahead( Track, edges.exit ) };
+        if( leaves < -Behind ) {
             continue;
         }
-        Found.push_back( crossing_yield::Crossing { ahead( Track, edges.entry ), exit, simulation::Vehicles.CrossingState( *crossing ) } );
+        Found.push_back( crossing_yield::Crossing { ahead( Track, edges.entry ), leaves, simulation::Vehicles.CrossingState( *crossing ) } );
     }
 }
 

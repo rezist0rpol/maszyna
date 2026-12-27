@@ -126,8 +126,8 @@ std::optional<Stop> StopBefore(std::span<Crossing const> const Crossings, double
 	return std::nullopt;
 }
 
-double WayOut(double const Queue, double const Stop, double const Length) {
-	return std::min(Queue, Stop >= freeWay ? freeWay : Stop - std::max(Length, 0.0));
+double WayOut(double const Queue, double const Told, double const Length) {
+	return std::min(Queue, Told >= freeWay ? freeWay : Told - std::max(Length, 0.0));
 }
 
 Edges EdgesOf(int const Direction, double const From, double const To) {
