@@ -383,9 +383,13 @@ existing data.
     each other for the vehicle to wait between them (its length and 3.5 m) are one crossing to it. Before, a car stopped
     2.5 m short of the rails the train came on, which at a line of two tracks is on the other track, and the next train
     there ran into it. Once any part of it is over the rails it clears them all, and stops only short of rails a rail
-    vehicle is on now, however near it is. It also doesn't drive onto a crossing it has no room to leave, behind a
-    vehicle standing ahead (slower than 5 km/h) nearer than its length and 2 m past the last rails. Notices: cars queue
-    before the crossing, not on it.
+    vehicle is on now, however near it is. It also doesn't drive onto a crossing it would have to stop on: behind a
+    vehicle standing ahead (slower than 5 km/h) nearer than its length and 2 m past the last rails, or where the road
+    tells it to stop on the rails or within its length of them, as the signals of the crossings of the older sceneries
+    do (a car stops with its front up to its length past such a place: at Wielki Kac of quarkmce, where the signal is 2.1 m
+    from the axis of the near track, a car stood with its nose 0.9 m inside the way of the trains, which hit it). It then
+    stops 2.5 m short of the room of the rails. Notices: cars wait some metres before the barriers of such a crossing, and
+    queue before a crossing, not on it.
   - **a wrecked car no longer derails a train by running into its side.** The wreck of a road collision off its lane meets
     a rail vehicle on the rails by the rules of the road collisions: the force across the rails is the impulse over the time
     the wreck crushes in (it was the impulse over the step of the simulation: 7.8 kN s of a car of 1.2 t told as 392 kN,

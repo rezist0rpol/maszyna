@@ -339,3 +339,26 @@ TEST_CASE("crossing_yield: a car doesn't drive onto a crossing it has no room to
 	auto const end{approach_for(50.0, queue->front + 50.0, 30.0)};
 	CHECK_FALSE(end.wentOn);
 }
+
+TEST_CASE("crossing_yield: a stop the road tells of on the rails, or just past them, makes the car wait before them") {
+	// nothing ahead
+	CHECK(crossing_yield::WayOut(crossing_yield::freeWay, crossing_yield::freeWay, carLength) == crossing_yield::freeWay);
+	// a vehicle standing ahead: up to it
+	CHECK(crossing_yield::WayOut(30.0, crossing_yield::freeWay, carLength) == doctest::Approx(30.0));
+	// told to stop 20 m ahead: the front may come to stand a length short of that; the nearer of the two counts
+	CHECK(crossing_yield::WayOut(crossing_yield::freeWay, 20.0, carLength) == doctest::Approx(20.0 - carLength));
+	CHECK(crossing_yield::WayOut(12.0, 20.0, carLength) == doctest::Approx(12.0));
+	CHECK(crossing_yield::WayOut(30.0, 20.0, carLength) == doctest::Approx(20.0 - carLength));
+	// the signal of the crossing 0.4 m before the room of the near rails (Wielki Kac of quarkmce): the car waits before the rails,
+	// 2.5 m short of their room, not at the signal with its nose over them
+	auto const line{doubleTrack(40.0, railsFree, railsFree)};
+	auto const atSignal{crossing_yield::StopBefore(line, carLength, crossing_yield::WayOut(crossing_yield::freeWay, 39.6 + 4.1, carLength))};
+	REQUIRE(atSignal.has_value());
+	CHECK(atSignal->front == doctest::Approx(40.0));
+	// a stop line just past the rails, where its rear would still be over them
+	CHECK(crossing_yield::StopBefore(line, carLength, crossing_yield::WayOut(crossing_yield::freeWay, 48.0 + 6.0, carLength)).has_value());
+	// a signal 30 m past the crossing: on over it
+	CHECK_FALSE(crossing_yield::StopBefore(line, carLength, crossing_yield::WayOut(crossing_yield::freeWay, 48.0 + 30.0, carLength)).has_value());
+	// and with the signal clear the way is free again
+	CHECK_FALSE(crossing_yield::StopBefore(line, carLength, crossing_yield::WayOut(crossing_yield::freeWay, crossing_yield::freeWay, carLength)).has_value());
+}

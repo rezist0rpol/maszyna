@@ -16,6 +16,7 @@ http://mozilla.org/MPL/2.0/.
 
 #include "stdafx.h"
 #include "vehicle/Driver.h"
+#include "vehicle/ai/lookahead.h"
 #include "physics/vehicle.h"
 #include "utilities/Globals.h"
 #include "utilities/translation.h"
@@ -274,6 +275,13 @@ TController::pick_optimal_speed( double const Range ) {
     check_route_behind( 1000 ); // NOTE: legacy scan range value
 }
 
+namespace {
+
+// [m] how far ahead a car of the AI looks for level crossings: as far as it looked for other vehicles at least
+constexpr double crossingLookRange { 750.0 };
+
+} // namespace
+
 void
 TController::adjust_desired_speed_for_obstacles() {
     // prędkość w kierunku jazdy, ujemna gdy jedzie w przeciwną stronę niż powinien
@@ -282,8 +290,23 @@ TController::adjust_desired_speed_for_obstacles() {
     if (VelDesired < 0.0)
         VelDesired = fVelMax; // bo VelDesired<0 oznacza prędkość maksymalną
 
-    // a car stops short of a level crossing a train keeps closed as short of a vehicle standing there, unless it is too near to;
-    // short of rails a rail vehicle is on now however near it is
+    // a car at the level crossings on its way (crossing_yield): it waits short of them while a train keeps one closed, also where
+    // the road tells it nothing of the trains, and doesn't drive onto them where it would stand on the rails: behind a vehicle
+    // standing ahead, or for a stop the road tells it of there. looked for here, with what the road ahead has just told it
+    closedCrossing.reset();
+    if( is_car() ) {
+        auto const from { ai_lookahead::Of( pVehicles, occupied->V(), iDirection, *pVehicle ) };
+        auto const length { std::max( fLength, from.vehicle->GetLength() ) };
+        auto const queue { Obstacle.vehicle != nullptr && Obstacle.vehicle->physics->Vel < crossing_yield::queueSpeed };
+        auto const wayout {
+            crossing_yield::WayOut(
+                queue ? Obstacle.distance : crossing_yield::freeWay,
+                VelNext == 0.0 ? ActualProximityDist : crossing_yield::freeWay,
+                length ) };
+        closedCrossing = from.vehicle->FindCrossingStop( from.coupler, crossingLookRange, length, wayout );
+    }
+    // it stops short of them as short of a vehicle standing there, unless it is too near to; short of rails a rail vehicle is on
+    // now however near it is
     if( closedCrossing.has_value() && ( closedCrossing->occupied || crossing_yield::Stops( vel, closedCrossing->front ) ) ) {
         auto const front { closedCrossing->front };
         auto const advice { crossing_yield::Advise( vel, front ) };

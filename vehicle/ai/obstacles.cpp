@@ -16,6 +16,7 @@ http://mozilla.org/MPL/2.0/.
 
 #include "stdafx.h"
 #include "vehicle/Driver.h"
+#include "vehicle/ai/lookahead.h"
 #include "physics/vehicle.h"
 #include "utilities/Globals.h"
 #include "utilities/translation.h"
@@ -318,29 +319,9 @@ TController::TrackObstacle() const {
 // check for potential collisions
 void
 TController::scan_obstacles( double const Range ) {
-    // HACK: vehicle order in the consist is based on intended travel direction
-    // if our actual travel direction doesn't match that, we should be scanning from the other end of the consist
-    // we cast to int to avoid getting confused by microstutters
-    auto const *frontvehicle { pVehicles[ static_cast<int>( occupied->V() ) * iDirection >= 0 ? VehicleEnd::front : VehicleEnd::rear ] };
-
-    int routescandirection;
-    // for moving vehicle determine heading from velocity; for standing fall back on the set direction
-    bool towardsfront;
-    if( std::abs(frontvehicle->physics->V()) > 0.5 ) {
-        // ignore potential micro-stutters in oposite direction during "almost stop"
-        towardsfront = frontvehicle->physics->V() > 0.0;
-    }
-    else {
-        towardsfront = pVehicle->DirectionGet() == frontvehicle->DirectionGet() ? iDirection >= 0 : iDirection <= 0;
-    }
-    if( towardsfront ) {
-        // towards coupler 0
-        routescandirection = NumberOf( VehicleEnd::front );
-    }
-    else {
-        // towards coupler 1
-        routescandirection = NumberOf( VehicleEnd::rear );
-    }
+    auto const from { ai_lookahead::Of( pVehicles, occupied->V(), iDirection, *pVehicle ) };
+    auto const *frontvehicle { from.vehicle };
+    auto const routescandirection { from.coupler };
     Obstacle = neighbour_data();
     auto const obstaclescanrange { std::max( is_car() ? 250.0 : 1000.0, Range ) };
     if( auto const lookup { frontvehicle->find_vehicle( routescandirection, obstaclescanrange ) }; std::get<bool>( lookup ) == true ) {
@@ -354,12 +335,6 @@ TController::scan_obstacles( double const Range ) {
             Obstacle.distance = static_cast<float>( physics::Vehicle::CouplerDist( frontvehicle->physics, Obstacle.vehicle->physics ) );
         }
     }
-    // a car waits at a level crossing while a train comes, also where the road tells it nothing of the trains, and doesn't drive
-    // onto one it has no room to leave: behind a vehicle standing ahead, or all but
-    auto const queue { Obstacle.vehicle != nullptr && Obstacle.vehicle->physics->Vel < crossing_yield::queueSpeed };
-    closedCrossing = is_car() ?
-        frontvehicle->FindCrossingStop( routescandirection, obstaclescanrange, std::max( fLength, frontvehicle->GetLength() ), queue ? Obstacle.distance : crossing_yield::freeWay ) :
-        std::nullopt;
 }
 
 void
