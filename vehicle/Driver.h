@@ -869,8 +869,15 @@ private:
     basic_event *eSignNext = nullptr; // sygnał zmieniający prędkość, do pokazania na [F2]
     neighbour_data Obstacle; // nearest vehicle detected ahead on current route
     // a road vehicle: where its front has to stop before the level crossings ahead, for a train which keeps one closed or for
-    // want of room to leave them (crossing_yield::StopBefore())
+    // want of room to leave them (crossing_yield::WayOver())
     std::optional<crossing_yield::Stop> closedCrossing;
+    // and what a careless driver makes of them (physics.collisions.road.careless), as found at the last update: the signals
+    // of the road at the crossings which tell it to stop are clear to it (heedless), it set off before a train (pullsOut)
+    crossing_yield::Way crossingWay;
+    // [%] how many of the drivers like this one are careless at the crossings: of the cars and vans of the AI
+    double careless_share() const;
+    // a signal at stop of the speed table which is clear to this driver: of a level crossing it goes over heedless of
+    bool crossing_signal_passed( TSpeedPos &Point ) const;
 
 // timetable
 // methods

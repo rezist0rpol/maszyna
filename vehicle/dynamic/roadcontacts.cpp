@@ -281,15 +281,31 @@ bool clearableWreck(TDynamicObject const &vehicle)
 	return (simulation::Train == nullptr || simulation::Train->Dynamic() != &vehicle) && Global.pCamera.m_owner != &vehicle;
 }
 
-// whether anyone is near enough to see the wreck go
-bool watched(TDynamicObject const &wreck)
+// whether anyone is near enough to the place to see a wreck go from it, or come back to it
+bool watched(glm::dvec3 const &position)
 {
-	auto const position{wreck.GetPosition()};
 	if (glm::length(position - Global.pCamera.Pos) < wreckClearRange)
 	{
 		return true;
 	}
 	return simulation::Train != nullptr && simulation::Train->Dynamic() != nullptr && glm::length(position - simulation::Train->Dynamic()->GetPosition()) < wreckClearRange;
+}
+
+// [m] nothing stands nearer than this, past the half lengths of the two, to where a wreck comes back
+constexpr double wreckReturnRoom{15.0};
+
+// whether the road is free where the scenery put the vehicle, of the Vehicles of the table
+template <typename Vehicles>
+bool freeToReturn(TDynamicObject const &wreck, Vehicles const &vehicles)
+{
+	return std::ranges::none_of(vehicles, [&wreck](TDynamicObject const *other) {
+		if (other == &wreck || false == other->bEnabled)
+		{
+			return false;
+		}
+		auto const apart{other->GetPosition() - wreck.initial_position};
+		return glm::length(glm::dvec3{apart.x, 0.0, apart.z}) < 0.5 * (wreck.physics->Dim.L + other->physics->Dim.L) + wreckReturnRoom;
+	});
 }
 
 } // namespace
@@ -555,15 +571,56 @@ void vehicle_table::clearRoadWrecks(double const deltaTime)
 		}
 		auto const &motion{vehicle->physics->OffTrack};
 		auto const resting{motion.active() ? motion.at_rest() : std::abs(vehicle->physics->V()) < 0.1};
-		if (crashes.Rested(vehicle->m_tableindex, resting, elapsed) < wreckRestTime || watched(*vehicle))
+		if (crashes.Rested(vehicle->m_tableindex, resting, elapsed) < wreckRestTime || watched(vehicle->GetPosition()))
 		{
 			continue;
 		}
 		// the way the vehicles reaching the end of the scenery go: marked here, taken off its track once all vehicles made their move
 		WriteLog(std::format("road collisions: the wreck of {} taken off the road, {:.0f} m from the camera", vehicle->name(), glm::length(vehicle->GetPosition() - Global.pCamera.Pos)));
 		crashes.Forget(vehicle->m_tableindex);
+		crashes.away.push_back(RoadCrashes::Away{vehicle, Timer::GetTime()});
 		vehicle->bEnabled = false;
 		TDynamicObject::bDynamicRemove = true;
+	}
+	returnRoadWrecks();
+}
+
+void vehicle_table::returnRoadWrecks()
+{
+	auto &away{roadCrashState().away};
+	if (Global.collisionsRoadReturnWrecks <= 0.0 || away.empty())
+	{
+		return;
+	}
+	auto const now{Timer::GetTime()};
+	for (auto entry{away.begin()}; entry != away.end();)
+	{
+		auto *vehicle{entry->wreck};
+		if (vehicle->bEnabled)
+		{
+			// back on the road by other means meanwhile (a snapshot put back)
+			entry = away.erase(entry);
+			continue;
+		}
+		// the track by its name: it may be gone with its region of the logic (world.regions), and back
+		auto *track{vehicle->MyTrack == nullptr && now - entry->since >= Global.collisionsRoadReturnWrecks ? simulation::Paths.find(vehicle->initial_track_name) : nullptr};
+		if (track == nullptr || watched(vehicle->initial_position) || false == freeToReturn(*vehicle, m_items))
+		{
+			++entry;
+			continue;
+		}
+		// the way a car of a road spawn point comes back: whole, at speed, with the driver told to drive on, which has it forget
+		// the road it knew
+		vehicle->bEnabled = true;
+		vehicle->physics->repair_damage();
+		vehicle->physics->SetV(vehicle->initial_velocity);
+		vehicle->place_on_track(track, vehicle->initial_offset, vehicle->iDirection == 0);
+		if (vehicle->Mechanik != nullptr)
+		{
+			vehicle->Mechanik->PutCommand("Timetable:", vehicle->initial_velocity * 3.6, 0, nullptr);
+		}
+		WriteLog(std::format("road collisions: {} back on the road at {}, whole, {:.0f} s after its wreck was taken off", vehicle->name(), track->name(), now - entry->since));
+		entry = away.erase(entry);
 	}
 }
 
@@ -591,7 +648,10 @@ crossing_yield::State vehicle_table::CrossingState(LevelCrossing const &crossing
 	auto const gather = [&crossing, halfRoad, &trains](TTrack const &rail) {
 		for (auto const *vehicle : rail.Dynamics)
 		{
-			trains.emplace_back(crossing_yield::TrainAt(crossing.point, halfRoad, vehicle->GetPosition(), vehicle->GetLength(), guideOf(*vehicle) * vehicle->physics->V()));
+			auto train{crossing_yield::TrainAt(crossing.point, halfRoad, vehicle->GetPosition(), vehicle->GetLength(), guideOf(*vehicle) * vehicle->physics->V())};
+			// which one comes: a number of the vehicle its own, the same all through the run and after a snapshot put back
+			train.id = vehicle->variant_seed();
+			trains.emplace_back(train);
 		}
 	};
 	gather(*crossing.rail);

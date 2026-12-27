@@ -282,6 +282,37 @@ constexpr double crossingLookRange { 750.0 };
 
 } // namespace
 
+double
+TController::careless_share() const {
+
+    if( Global.collisionsRoadCareless <= 0.0 || false == aiControlled || false == is_car() ) {
+        return 0.0;
+    }
+    // a car or a van on its own
+    auto const mass { pVehicle->physics->TotalMass() };
+    if( mass < crossing_yield::carelessLeastMass || mass > crossing_yield::carelessMostMass
+     || pVehicles[ VehicleEnd::front ] != pVehicles[ VehicleEnd::rear ] ) {
+        return 0.0;
+    }
+    return Global.collisionsRoadCareless;
+}
+
+bool
+TController::crossing_signal_passed( TSpeedPos &Point ) const {
+
+    if( false == crossingWay.heedless
+     || false == Point.flags.HasAll( SpeedPointFlag::enabled | SpeedPointFlag::event )
+     || false == Point.flags.HasAny( SpeedPointFlag::signal )
+     || Point.fVelNext != 0.0
+     || Point.fDist < crossingWay.signalsFrom
+     || Point.fDist > crossingWay.signalsTo ) {
+        return false;
+    }
+    // it reads as a signal which lets the car go: the speed table sets a car standing at it going and scans the road past it
+    Point.fVelNext = -1.0;
+    return true;
+}
+
 void
 TController::adjust_desired_speed_for_obstacles() {
     // prędkość w kierunku jazdy, ujemna gdy jedzie w przeciwną stronę niż powinien
@@ -294,16 +325,33 @@ TController::adjust_desired_speed_for_obstacles() {
     // the road tells it nothing of the trains, and doesn't drive onto them where it would stand on the rails: behind a vehicle
     // standing ahead, or for a stop the road tells it of there. looked for here, with what the road ahead has just told it
     closedCrossing.reset();
+    auto const pulledout { crossingWay.pullsOut };
+    auto const heedless { crossingWay.heedless };
+    crossingWay = {};
     if( is_car() ) {
         auto const from { ai_lookahead::Of( pVehicles, occupied->V(), iDirection, *pVehicle ) };
         auto const length { std::max( fLength, from.vehicle->GetLength() ) };
         auto const queue { Obstacle.vehicle != nullptr && Obstacle.vehicle->physics->Vel < crossing_yield::queueSpeed };
-        auto const wayout {
-            crossing_yield::WayOut(
-                queue ? Obstacle.distance : crossing_yield::freeWay,
-                VelNext == 0.0 ? ActualProximityDist : crossing_yield::freeWay,
-                length ) };
-        closedCrossing = from.vehicle->FindCrossingStop( from.coupler, crossingLookRange, length, wayout );
+        crossing_yield::Road const ahead {
+            queue ? Obstacle.distance : crossing_yield::freeWay,
+            VelNext == 0.0 ? ActualProximityDist : crossing_yield::freeWay };
+        // a careless driver (physics.collisions.road.careless) stops with the nose of the car in the way of a train which
+        // comes, or sets off right before it
+        crossing_yield::Driver const who { careless_share(), pVehicle->variant_seed(), vel, pulledout };
+        crossingWay = from.vehicle->FindCrossingWay( from.coupler, crossingLookRange, length, ahead, who );
+        closedCrossing = crossingWay.stop;
+    }
+    if( crossingWay.heedless ) {
+        // it has to be told of the train from one look to the next, and from the next update the signals of the crossing which
+        // tell it to stop are clear to it (crossing_signal_passed()), as if they had cleared: that sets a car going which stands
+        // at one
+        ReactionTime = std::min( ReactionTime, 0.1 );
+        if( false == heedless ) {
+            WriteLog( std::format(
+                "road collisions: the driver of {} is careless of the train which comes, and {}",
+                pVehicle->name(),
+                crossingWay.pullsOut ? "sets off before it" : "stops with the nose of the car on the rails" ) );
+        }
     }
     // it stops short of them as short of a vehicle standing there, unless it is too near to; short of rails a rail vehicle is on
     // now however near it is

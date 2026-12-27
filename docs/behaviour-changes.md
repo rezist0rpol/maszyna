@@ -404,6 +404,25 @@ existing data.
     the road`). Before, it lay there for the rest of the run, the cars queued behind where it left its lane, and each train
     passing ran into it again. A wreck of a spawn point of the traffic comes back from it whole. Needs: nothing;
     `physics.collisions.road.clearwrecks no` brings back the earlier behaviour.
+  - **the wrecks may come back** (`physics.collisions.road.returnwrecks <seconds>`, new, off by default, `0`): with a time
+    given, a wreck taken off the road comes back whole to where the scenery put the vehicle, at the speed it had there and
+    with its driver told to drive on, the way a car of a spawn point of the traffic does; no sooner than that many seconds
+    after it was taken, once nothing stands within 15 m of the place and the camera and the vehicle of the user are
+    further than 750 m from it (`road collisions: <vehicle> back on the road at <track>`). Without it the traffic of a
+    scenery which puts its cars on the roads itself thins out with each collision. Not kept in a snapshot: a wreck taken
+    off before the snapshot was made stays away after it is put back. Needs: nothing.
+  - **careless drivers** (`physics.collisions.road.careless <percent>`, new, off by default, `0`): that share of the
+    drivers of the cars and vans of the AI (400 kg to 3.5 t, on their own) is careless of a train which comes to a level
+    crossing, each before some trains and not before others. Some stop too late: once within 60 m of the place, such a car
+    comes to stand with its front from 0.8 m short of the axis of the rails the train comes on to 0.5 m past it. The others
+    wait as the rest do, set off 4 to 5 s before the train gets there and stand with the middle of the car 0.6 to 1.6 m
+    from that axis by then. Neither does it with a rail vehicle on the crossing already, nor behind a vehicle standing past
+    it; the signals of the road at the crossing which tell them to stop read as clear to them meanwhile (`road collisions:
+    the driver of <vehicle> is careless of the train which comes`). Who is careless before which train follows from the
+    names of the two and the seed of the run, no draw is made for it, and a snapshot keeps what the driver is doing. Buses
+    and lorries stay careful: a bus going into the side of an empty wagon put it off the rails. On quarkmce with 42 road
+    vehicles, in 2 h 55 min: 12 and 5 cars wrecked with a share of 20 (two runs), 39 and 39 with 100, no rail vehicle off
+    the rails in any; none wrecked with 0, as before. Needs: `physics.collisions.road.yield yes`, the default.
 - **A switch run through from its frog end is told and kept** (#587): `switch <name> run through by <vehicle> at
   <v> km/h` in the log with any `physics.derailment`, the switch keeps it for the rest of the run (and in snapshots),
   and a scenery that declares the memory cell and event `__simulation.runthrough` is told. With `physics.derailment new`

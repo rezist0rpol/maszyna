@@ -216,6 +216,8 @@ struct TController::snapshot_members {
 		Visit("actualproximitydist", D.ActualProximityDist);
 		Visit("switchcleardist", D.SwitchClearDist);
 		Visit("signalareaenddist", D.SignalAreaEndDist);
+		Visit("crossingsignalsfrom", D.crossingWay.signalsFrom);
+		Visit("crossingsignalsto", D.crossingWay.signalsTo);
 		Visit("minproximitydist", D.fMinProximityDist);
 		Visit("maxproximitydist", D.fMaxProximityDist);
 		Visit("laststopexpdist", D.fLastStopExpDist);
@@ -322,6 +324,10 @@ struct TController::snapshot_members {
 		Visit("doorneedsopening", D.DoesAnyDoorNeedOpening);
 		// a start that slipped: sanding under power until the train is under way (#494)
 		Visit("sandedstart", D.sandedStart.active);
+		// a careless driver of a car at a level crossing, as found at the last update (crossing_yield::Way): the next update
+		// goes on from it
+		Visit("crossingheedless", D.crossingWay.heedless);
+		Visit("crossingpullsout", D.crossingWay.pullsOut);
 	}
 
 	template <typename Driver_, typename Converted_, typename Visit_> static void texts(Driver_ &D, Converted_ &, Visit_ const &Visit)

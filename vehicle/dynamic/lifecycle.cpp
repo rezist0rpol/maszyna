@@ -684,6 +684,8 @@ TDynamicObject::Init(std::string Name, // nazwa pojazdu, np. "EU07-424"
     // iNumAxles=(physics->NAxles()>3 ? 4 : 2 );
     initial_track = MyTrack;
     initial_track_name = ( MyTrack != nullptr ? MyTrack->name() : std::string{} );
+    initial_offset = fDist;
+    initial_velocity = physics->V();
     iNumAxles = 2;
     // McZapkie-090402: odleglosc miedzy czopami skretu lub osiami
     fAxleDist = static_cast<float>( safe_clamp(
@@ -717,6 +719,7 @@ TDynamicObject::Init(std::string Name, // nazwa pojazdu, np. "EU07-424"
     // zrobiło tego
     Move( 0.0001 );
     ABuCheckMyTrack(); // zmiana toru na ten, co oś Axle0 (oś z przodu)
+    initial_position = vPosition;
     // Ra: ustawienie pozycji do obliczania sprzęgów
     physics->SetLoc({
         -vPosition.x,

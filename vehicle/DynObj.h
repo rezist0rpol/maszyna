@@ -51,8 +51,10 @@ class record; // simulation/simulationsnapshot.h
 }
 namespace driver_figure { struct cab_place; } // vehicle/driverfigure.h
 namespace crossing_yield { // vehicle/crossingyield.h
-struct Stop;
 struct State;
+struct Way;
+struct Road;
+struct Driver;
 }
 namespace etcstrackside { struct RouteRequest; } // vehicle/etcstrackside.h
 enum class script_language; // scripting/scriptscreens.h
@@ -849,6 +851,11 @@ private:
 	// with its region of the logic (world.regions) and is found again by the name when the region is back
 	TTrack *initial_track = nullptr;
 	std::string initial_track_name;
+	// and where on it, as place_on_track() takes it, how fast [m/s], and where in the world that was: a wreck of the road
+	// collisions comes back there (vehicle_table::returnRoadWrecks())
+	double initial_offset { 0.0 };
+	double initial_velocity { 0.0 };
+	glm::dvec3 initial_position { 0.0 };
 
     TDynamicObject();
     ~TDynamicObject();
@@ -1343,13 +1350,13 @@ public:
     // locates potential collision source within specified range, scanning its route in specified direction. InLine:
     // physics.derailment new, the scan goes on past a vehicle off the track beside the line (or beside this one off it)
     auto find_vehicle( int const Direction, double const Range, bool const InLine = false ) const -> std::tuple<TDynamicObject *, int, double, bool>;
-    // the AI of a road vehicle at the level crossings of the road collisions (vehicle/crossingyield.h): where its end at the
-    // coupler Direction has to stop before the crossings on its way within Range, those too near to each other to wait between
-    // taken as one (crossing_yield::StopBefore()): for a train which keeps one of them closed, or for a vehicle standing WayOut
-    // [m] ahead that would keep it on the rails. Length [m]: of the road vehicle with what it pulls. none where there is nothing
-    // to stop for, or without the road collisions acting (physics.collisions new, physics.collisions.road) or with
-    // physics.collisions.road.yield no
-    std::optional<crossing_yield::Stop> FindCrossingStop( int const Direction, double const Range, double const Length, double const WayOut ) const;
+    // the AI of a road vehicle at the level crossings of the road collisions (vehicle/crossingyield.h): what it does at the
+    // crossings on its way within Range of its end at the coupler Direction, those too near to each other to wait between taken
+    // as one (crossing_yield::WayOver()): where that end has to stop for a train which keeps one of them closed, or for want of
+    // room on the road Ahead to leave them, and what a careless driver (Who) does there. Length [m]: of the road vehicle with
+    // what it pulls. nothing to stop for where there is no crossing, or without the road collisions acting (physics.collisions
+    // new, physics.collisions.road) or with physics.collisions.road.yield no
+    crossing_yield::Way FindCrossingWay( int const Direction, double const Range, double const Length, crossing_yield::Road const &Ahead, crossing_yield::Driver const &Who ) const;
     // locates potential vehicle connected with specific coupling type and satisfying supplied predicate
     template <typename Predicate_>
     auto find_vehicle( CouplingSet const couplings, Predicate_ const Predicate ) -> TDynamicObject *;
@@ -1692,6 +1699,10 @@ private:
     // roads, as the vehicles which reach the end of the scenery are
     void
         clearRoadWrecks( double const deltaTime );
+    // physics.collisions.road.returnwrecks: the wrecks taken off the roads long enough ago come back where the scenery put the
+    // vehicles, whole and with their drivers told to drive on, as the cars of a road spawn point do (roadpoint_node::update_spawn())
+    void
+        returnRoadWrecks();
 
     double m_odometersavetimer { 0.0 }; // simulation time since the odometers were last saved
     // the most the bodies overlapped by, of the vehicles of update_off_track_contacts(), since it was logged last [m], and

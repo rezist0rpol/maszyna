@@ -423,7 +423,7 @@ namespace {
 // distance along its heading to a point along the road track; those further behind it than Behind [m] are left out unlooked at
 template <typename Ahead>
 void
-gatherCrossings( RoadZones const &Zones, TTrack const &Track, int const Direction, double const Behind, Ahead const &ahead, std::vector<crossing_yield::Crossing> &Found ) {
+gatherCrossings( RoadZones const &Zones, TTrack const &Track, int const Direction, double const Behind, Ahead const &ahead, std::vector<crossing_yield::Crossing> &Found, std::vector<TTrack const *> &Rails ) {
 
     auto const *crossings { Zones.CrossingsOf( &Track ) };
     if( crossings == nullptr ) {
@@ -435,26 +435,32 @@ gatherCrossings( RoadZones const &Zones, TTrack const &Track, int const Directio
         if( leaves < -Behind ) {
             continue;
         }
-        Found.push_back( crossing_yield::Crossing { ahead( Track, edges.entry ), leaves, simulation::Vehicles.CrossingState( *crossing ) } );
+        // the pieces of the crossing of one rail track, on the tracks of the road one after another, by the number of the rail track
+        auto rail { std::ranges::find( Rails, crossing->rail ) };
+        if( rail == Rails.end() ) {
+            Rails.push_back( crossing->rail );
+            rail = std::prev( Rails.end() );
+        }
+        Found.push_back( crossing_yield::Crossing { ahead( Track, edges.entry ), leaves, simulation::Vehicles.CrossingState( *crossing ), static_cast<int>( rail - Rails.begin() ) + 1 } );
     }
 }
 
 } // namespace
 
-std::optional<crossing_yield::Stop>
-TDynamicObject::FindCrossingStop( int const Direction, double const Range, double const Length, double const WayOut ) const {
+crossing_yield::Way
+TDynamicObject::FindCrossingWay( int const Direction, double const Range, double const Length, crossing_yield::Road const &Ahead, crossing_yield::Driver const &Who ) const {
 
     // physics.collisions.road.yield, and the road collisions acting, not only watched (monitor), with which the vehicles are to
     // behave as before
     if( false == Global.collisionsRoadYield
      || false == Global.collisionsRoad
      || Global.collisions != global_settings::collision_model::physical ) {
-        return std::nullopt;
+        return {};
     }
     auto const *zones { simulation::Vehicles.CrossingZones() };
     auto const *start { RaTrackGet() };
     if( zones == nullptr || start == nullptr ) {
-        return std::nullopt;
+        return {};
     }
     // along the tracks from the axle, as find_vehicle()
     auto direction { ( EndOf( Direction ) == VehicleEnd::front ? 1 : -1 ) };
@@ -466,10 +472,10 @@ TDynamicObject::FindCrossingStop( int const Direction, double const Range, doubl
     // level at the end, across the vertical there, which isn't the y of the world on a curved body
     auto heading { world_geometry::level_vector( end, end - vPosition ) };
     if( glm::length( heading ) < 1e-6 ) {
-        return std::nullopt;
+        return {};
     }
     heading = glm::normalize( heading );
-    auto const ahead = [ &end, &heading ]( TTrack const &Road, double const Along ) {
+    auto const along = [ &end, &heading ]( TTrack const &Road, double const Along ) {
         glm::dvec3 point;
         glm::vec3 rotation;
         Road.Segment->RaPositionGet( Along, point, rotation );
@@ -479,13 +485,14 @@ TDynamicObject::FindCrossingStop( int const Direction, double const Range, doubl
     constexpr int mostTracks { 100 };
     auto const length { std::max( Length, 0.0 ) };
     std::vector<crossing_yield::Crossing> found;
+    std::vector<TTrack const *> rails;
     // ahead as far as the range
     {
         auto const *track { start };
         auto way { direction };
         auto covered { way > 0 ? track->Length() - RaTranslationGet() : RaTranslationGet() };
         for( auto count { 0 }; count < mostTracks && track != nullptr; ++count ) {
-            gatherCrossings( *zones, *track, way, length, ahead, found );
+            gatherCrossings( *zones, *track, way, length, along, found, rails );
             if( covered >= Range ) {
                 break;
             }
@@ -502,15 +509,15 @@ TDynamicObject::FindCrossingStop( int const Direction, double const Range, doubl
         auto const *track { vehicle_dynamic::NextTrack( start, way ) };
         for( auto count { 0 }; count < mostTracks && track != nullptr && track != start && covered < length; ++count ) {
             // the tracks are gone along backwards, the vehicle goes the other way along them
-            gatherCrossings( *zones, *track, -way, length, ahead, found );
+            gatherCrossings( *zones, *track, -way, length, along, found, rails );
             covered += track->Length();
             track = vehicle_dynamic::NextTrack( track, way );
         }
     }
     if( found.empty() ) {
-        return std::nullopt;
+        return {};
     }
-    return crossing_yield::StopBefore( found, length, WayOut );
+    return crossing_yield::WayOver( found, length, Ahead, Who );
 }
 
 TDynamicObject * TDynamicObject::FindPowered()

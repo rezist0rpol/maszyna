@@ -1698,6 +1698,18 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, std::string_view co
         return true;
     }
 
+    if (token == "physics.collisions.road.careless")
+    {
+        ParseOneClamped(Parser, collisionsRoadCareless, 0.0, 100.0, 1);
+        return true;
+    }
+
+    if (token == "physics.collisions.road.returnwrecks")
+    {
+        ParseOneClamped(Parser, collisionsRoadReturnWrecks, 0.0, 86400.0, 1);
+        return true;
+    }
+
     if (token == "physics.collisions")
     {
         // new: the crush of the ends past the buffers (physics/collision.h), old: the legacy rule, monitor: the legacy
@@ -3553,6 +3565,8 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "physics.collisions.road.junctions", collisionsRoadJunctions );
     export_as_text( Output, "physics.collisions.road.yield", collisionsRoadYield );
     export_as_text( Output, "physics.collisions.road.clearwrecks", collisionsRoadClearWrecks );
+    export_as_text( Output, "physics.collisions.road.careless", collisionsRoadCareless );
+    export_as_text( Output, "physics.collisions.road.returnwrecks", collisionsRoadReturnWrecks );
     export_as_text( Output, "physics.bufferstops", std::string{ name_of( buffer_stops ) } );
     export_as_text( Output, "crashdamage", crash_damage );
     export_as_text( Output, "ai.brakesetting.cw1", AIBrakeSettingCw1 );

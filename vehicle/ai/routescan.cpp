@@ -413,7 +413,9 @@ void TController::traceRouteEvent( RouteTraceState &state, basic_event *routeEve
         typeid( *routeEvent ) == typeid( road_order ) ?
             state.currentDistance + ProjectEventOnTrack( routeEvent, state.track, state.lastDirection ) :
             GetDistanceToEvent( state.track, routeEvent, state.lastDirection, state.currentDistance ) };
-    if (newspeedpoint.Set(routeEvent, eventdistance, fLength, OrderCurrentGet(), occupied->Vel < EU07_AI_NOMOVEMENT))
+    // a signal at stop ends the scan, but not the signal of a level crossing a careless driver goes over
+    if (newspeedpoint.Set(routeEvent, eventdistance, fLength, OrderCurrentGet(), occupied->Vel < EU07_AI_NOMOVEMENT)
+     && false == crossing_signal_passed( newspeedpoint ))
     {
 
         traceRouteStopSignal( state, newspeedpoint );
@@ -698,6 +700,8 @@ bool TController::tableCheckPoint( int const index, double const scanDistance ) 
         auto const passedbefore { sSpeedTable[ index ].flags.HasAll(elapsed) };
         auto const switchbefore { sSpeedTable[ index ].flags.HasAll( switchState ) };
         auto rescan { sSpeedTable[ index ].Update() };
+        // the signal of a level crossing a careless driver goes over reads as clear to it
+        crossing_signal_passed( sSpeedTable[ index ] );
         if( false == rescan
          && sSpeedTable[ index ].flags.HasAll( switchTrack )
          && sSpeedTable[ index ].flags.HasAll( switchState ) != switchbefore ) {

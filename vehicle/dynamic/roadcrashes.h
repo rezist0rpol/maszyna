@@ -23,8 +23,8 @@ http://mozilla.org/MPL/2.0/.
 
 class TDynamicObject;
 
-// what is heard of the hits of the road collisions (vehicle/roadcontact.h, roadcontact::CueOf()), and how long the wrecks they
-// left have lain still, for vehicle_table::clearRoadWrecks().
+// what is heard of the hits of the road collisions (vehicle/roadcontact.h, roadcontact::CueOf()), how long the wrecks they
+// left have lain still, for vehicle_table::clearRoadWrecks(), and which were taken off the road, for returnRoadWrecks().
 //
 // the sounds are those of the sound folder, optional: roadcrash_hit1, roadcrash_hit2... (a car a train runs into, or two wrecked:
 // the bang, the metal, the glass), roadcrash_slam1... (the hits after it) and roadcrash_thud1... (something light struck), each
@@ -60,6 +60,13 @@ public:
 	void Forget(std::uint32_t place);
 	// [s] since the wrecks were looked at last
 	double sinceLooked{0.0};
+	// a wreck taken off the road, and when [s]: it may come back (vehicle_table::returnRoadWrecks())
+	struct Away
+	{
+		TDynamicObject *wreck{nullptr};
+		double since{0.0};
+	};
+	std::vector<Away> away;
 
 private:
 	// the sound of the hit from its vehicle now

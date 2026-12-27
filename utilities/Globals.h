@@ -619,6 +619,15 @@ struct global_settings {
 	// it lay still for half a minute with the camera and the vehicle of the user further than 750 m from it (vehicle_table::
 	// clearRoadWrecks()). no: the wrecks stay where they came to rest for the rest of the run, as before
 	bool collisionsRoadClearWrecks = true;
+	// physics.collisions.road.careless: [%] with the road vehicles waiting at the level crossings (physics.collisions.road.yield),
+	// how many of the drivers of the cars and vans there are careless of a train which comes: one stops with the nose of the car in
+	// the way of the train, another sets off right before it, whatever the signals of the road tell them (crossing_yield::Manner).
+	// 0: none, as before
+	double collisionsRoadCareless = 0.0;
+	// physics.collisions.road.returnwrecks: [s] a wreck taken off the road (physics.collisions.road.clearwrecks) comes back whole
+	// to where the scenery put the vehicle, no sooner than this after it was taken, once nothing stands there and nobody is near
+	// (vehicle_table::returnRoadWrecks()). 0: it stays away for the rest of the run, as before
+	double collisionsRoadReturnWrecks = 0.0;
 	// the buffer stops at the free ends of rail tracks (physics.bufferstops in eu07.ini, physics/bufferstop.h), with
 	// physics.collisions new: marked, the ends the scenery marks with the attribute bufferstop1 / bufferstop2 of the
 	// track; auto, those and the ends with a model of a stop placed at them; off, none. any other end keeps the

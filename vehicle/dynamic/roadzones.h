@@ -9,6 +9,7 @@ http://mozilla.org/MPL/2.0/.
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -38,13 +39,18 @@ public:
 	CrossingLook &operator=(CrossingLook &&) noexcept { return *this; }
 	~CrossingLook() = default;
 	// what was found before Now, if anything: less than Open [s] before it for an open crossing, less than Closed [s] for one a
-	// rail vehicle keeps closed, which is looked at more often
+	// rail vehicle keeps closed, which is looked at more often. the train which was coming then is that much nearer by Now
 	std::optional<crossing_yield::State> Recent(double const Now, double const Open, double const Closed) const
 	{
 		std::scoped_lock const guard{lock};
 		if (std::abs(Now - checkedAt) < (state.closed ? Closed : Open))
 		{
-			return state;
+			auto result{state};
+			if (result.arrives < crossing_yield::never)
+			{
+				result.arrives = std::max(result.arrives - std::max(Now - checkedAt, 0.0), 0.0);
+			}
+			return result;
 		}
 		return std::nullopt;
 	}
