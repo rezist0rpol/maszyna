@@ -9,6 +9,7 @@ http://mozilla.org/MPL/2.0/.
 
 #pragma once
 
+#include <optional>
 #include <span>
 
 #include <glm/glm.hpp>
@@ -48,6 +49,16 @@ struct Train {
 // whether the rail vehicles keep the crossing closed to the road traffic
 bool Closed(std::span<Train const> Trains);
 
+// whether a rail vehicle is on the crossing now: a car stops short of it however near it is
+bool Occupied(std::span<Train const> Trains);
+
+// what the rail vehicles make of a crossing
+struct State {
+	bool closed{false}; // one is on it or comes (Closed())
+	bool occupied{false}; // one is on it now (Occupied())
+};
+State StateOf(std::span<Train const> Trains);
+
 // whether a car going at Own [km/h] with its front Front [m] short of the room of the rails stops at a closed crossing: not
 // when it is already on it, nor when it couldn't stop short of it (car_following::hardestBraking), then it clears it
 bool Stops(double Own, double Front);
@@ -72,6 +83,41 @@ struct Edges {
 	double exit{0.0};
 };
 Edges EdgesOf(int Direction, double From, double To);
+
+// a level crossing on the way of a car: where its front comes into the room of the rails and where it leaves it [m] ahead of
+// it (behind it negative), and what the rail vehicles make of it
+struct Crossing {
+	double entry{0.0};
+	double exit{0.0};
+	State rails;
+};
+// where the car has to stop
+struct Stop {
+	double front{0.0}; // [m] its front is short of the room of the rails it stops before
+	bool occupied{false}; // a rail vehicle is on rails ahead now: it stops however near it is (not Stops())
+};
+// [m] the room a car needs between the rails of two tracks to wait there, past its own length: the stopShort before the rails
+// ahead, and as much again as the car stops within of the place (creep)
+inline constexpr double waitingRoom{stopShort + creep};
+// [km/h] a vehicle ahead going slower than this stands in a queue: there is no telling that it leaves room behind it
+inline constexpr double queueSpeed{5.0};
+// [m] the way out of a crossing with nothing standing ahead
+inline constexpr double freeWay{1.0e6};
+// where a car Length [m] long stops before the crossings on its way, each given once, in any order.
+//
+// the tracks of a line lie 4 to 5 m apart: a car which stops short of the second one, as each crossing on its own has it,
+// stands on the first one, and the train which comes there runs into it. so the crossings too near to each other for the car
+// to wait between them (their rooms less than its length and the waitingRoom apart) are one: with any of them closed the car
+// stops short of the first. once it is among them, any part of it over the rails, it clears them all, a train coming or not,
+// and stops only short of rails a rail vehicle is on now.
+//
+// WayOut [m]: how far ahead of its front a vehicle stands on its way (queueSpeed), freeWay with none. a car doesn't drive onto
+// the crossings unless it has room to leave them behind the one standing there, its length and the standstill gap of
+// car_following past the last of them: it would stand on the rails behind the queue (as art. 28 ust. 3 pkt 2 of the Polish
+// traffic code forbids; the article was not looked up again for this).
+//
+// none: nothing ahead to stop for
+std::optional<Stop> StopBefore(std::span<Crossing const> Crossings, double Length, double WayOut = freeWay);
 
 // [m] how far Point is ahead of End along Heading, in the plan; Heading is of unit length and lies level at End
 // (world_geometry::level_vector, no height on the plane). on a bend a point of the road is never further ahead this way than along

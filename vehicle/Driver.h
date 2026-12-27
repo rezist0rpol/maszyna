@@ -22,6 +22,7 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/translation.h"
 #include "application/driverhints.h"
 #include "vehicle/uphillstart.h"
+#include "vehicle/crossingyield.h"
 #include "vehicle/brakecharge.h"
 #include "vehicle/blackbox.h"
 #include "vehicle/aipower.h"
@@ -867,8 +868,9 @@ private:
     double m_pointlimitslength { 0.0 }; // and its length
     basic_event *eSignNext = nullptr; // sygnał zmieniający prędkość, do pokazania na [F2]
     neighbour_data Obstacle; // nearest vehicle detected ahead on current route
-    // a road vehicle: how far its front is short of the nearest level crossing ahead a train keeps closed (crossing_yield)
-    std::optional<double> closedCrossing;
+    // a road vehicle: where its front has to stop before the level crossings ahead, for a train which keeps one closed or for
+    // want of room to leave them (crossing_yield::StopBefore())
+    std::optional<crossing_yield::Stop> closedCrossing;
 
 // timetable
 // methods

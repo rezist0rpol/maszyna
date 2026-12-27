@@ -1378,6 +1378,11 @@ vehicle_table::update_off_track_contacts( double const Deltatime ) {
                 roadWreckContact( *vehicle, print, *other, otherprint, *hit );
                 continue;
             }
+            if( false == otheroff && vehicle_dynamic::WreckMeetsRail( *vehicle, *other ) ) {
+                // the wreck of a road collision and a rail vehicle on the rails: by those rules as well
+                wreckRailContact( *vehicle, print, *other, otherprint, *hit );
+                continue;
+            }
             auto const body { contact_body_of( *vehicle ) };
             auto const otherbody { contact_body_of( *other ) };
             auto const impulse { derail_motion::contact_impulse( *hit, body, otherbody ) };

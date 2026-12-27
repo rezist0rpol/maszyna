@@ -20,10 +20,12 @@ http://mozilla.org/MPL/2.0/.
 
 #include <glm/glm.hpp>
 
+#include "vehicle/crossingyield.h"
+
 class TTrack;
 class path_table;
 
-// what vehicle_table::CrossingClosed() found last at a level crossing, and when. the only part of a crossing which changes after
+// what vehicle_table::CrossingState() found last at a level crossing, and when. the only part of a crossing which changes after
 // RoadZones made it, so guarded, for the drivers of the cars which might some day be updated at once
 class CrossingLook
 {
@@ -35,27 +37,28 @@ public:
 	CrossingLook &operator=(CrossingLook const &) { return *this; }
 	CrossingLook &operator=(CrossingLook &&) noexcept { return *this; }
 	~CrossingLook() = default;
-	// what was found less than Within [s] before Now, if anything
-	std::optional<bool> Recent(double const Now, double const Within) const
+	// what was found before Now, if anything: less than Open [s] before it for an open crossing, less than Closed [s] for one a
+	// rail vehicle keeps closed, which is looked at more often
+	std::optional<crossing_yield::State> Recent(double const Now, double const Open, double const Closed) const
 	{
 		std::scoped_lock const guard{lock};
-		if (std::abs(Now - checkedAt) < Within)
+		if (std::abs(Now - checkedAt) < (state.closed ? Closed : Open))
 		{
-			return closed;
+			return state;
 		}
 		return std::nullopt;
 	}
-	void Store(double const Now, bool const Closed) const
+	void Store(double const Now, crossing_yield::State const &State) const
 	{
 		std::scoped_lock const guard{lock};
 		checkedAt = Now;
-		closed = Closed;
+		state = State;
 	}
 
 private:
 	mutable std::mutex lock;
 	mutable double checkedAt{-1.0e9};
-	mutable bool closed{false};
+	mutable crossing_yield::State state;
 };
 
 // a level crossing: where a road track goes over a rail track, as the ways of the two overlap in the plan (waycrossing::Overlap).

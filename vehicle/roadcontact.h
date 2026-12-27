@@ -107,6 +107,7 @@ struct Share
 	double crush{0.0}; // [m] of that face
 	bool wrecked{false}; // a road vehicle thrown off its lane
 	double across{0.0}; // [N] the mean force across its guide through the hit, to the left positive: what loads the wheels of a rail vehicle
+	double blow{0.0}; // [N s] the impulse across its guide, to the left positive: the force across times the duration of the hit
 };
 
 struct Outcome
@@ -122,5 +123,66 @@ struct Outcome
 // the hit of the contact (its normal out of the first into the second); none when the two don't close in at its point at
 // closingFloor or faster
 Outcome Respond(derail_motion::contact const &contact, Body const &first, Body const &second);
+
+// ---- the side two bodies came into each other by
+
+// [m] two bodies in each other by less than this only graze: the corners of the footprints are those of rectangles, the bodies
+// have none. a car waiting with its nose a few centimetres inside the outline of a train passing along it isn't hit; one
+// standing further in is. an assumption
+inline constexpr double grazeDepth{0.3};
+
+// the contact of two bodies in each other, the second going at Relative [m/s] (level) against the first. derail_motion::collide()
+// takes the way out of the first into the second across the side they overlap least by, which is the side they came into each
+// other by as long as they went into each other by less than that in the step: a train at 120 km/h goes 0.67 m in a step of
+// the simulation, and with the nose of a car 0.5 m inside its outline the least overlap is the one across the train, along
+// which nothing closes in, or only what the car stands askew by: the train went through the nose of the car untold, or shoved
+// it aside at walking speed. here the normal is that of the side the two came into each other by last, at the speed they close
+// in at: of the sides they close in across at closingFloor or faster, the one whose overlap the closing speed made in the least
+// time. the contact as it was where the two overlap by less than grazeDepth, or close in across no other side sooner
+derail_motion::contact Approach(derail_motion::contact const &contact, derail_motion::footprint const &first, derail_motion::footprint const &second, glm::dvec3 const &relative);
+
+// ---- a rail vehicle pushed across its rails by a road vehicle
+
+// [m] the height of the flange of a wheel, which the wheel has to rise by to leave the rail: 28 mm new (UIC 510-2)
+inline constexpr double flangeHeight{0.028};
+// [rad] the angle of the face of the flange to the level: 70 degrees (the S1002 profile of EN 13715)
+inline constexpr double flangeAngle{70.0 * 3.14159265358979323846 / 180.0};
+// [m/s] the speed across the rails at which a wheel runs up over the flange: the face of the flange turns the speed v across
+// into v cos(angle) up along it, of which sin(angle) is the rise, so the wheel rises by (v sin cos)^2 / 2g: by the height of
+// the flange at 2.3 m/s. no friction in it, which asks for more
+double FlangeSpeed();
+// whether the blow across the rails takes a rail vehicle off them at once: the mean force of it at three times the climbing
+// limit (Ratio, as Y / Q of the wheel it loads most), and its impulse [N s] enough to give the end it acts on, half of the
+// Mass [kg] on the wheels, the FlangeSpeed(). the force alone took a wagon of 22 t off the rails for a wrecked car of 1.2 t
+// which ran into its side: 7.8 kN s, told as 392 kN over the 20 ms of a step of the simulation, and a train into it after
+// that. that car gives the end of the wagon 0.7 m/s across; a lorry of 40 t at 60 km/h gives it over 20 m/s
+bool BlowDerails(double ratio, double impulse, double mass);
+
+// ---- what is heard of a hit
+
+// the sounds of a hit (sounds/roadcrash_<kind><number>): the crash of a car a train runs into or one wrecked in a hit, with its
+// glass; the slam of the hits after it (the wreck struck again, a bump); the thud of something light and soft
+enum class Sound
+{
+	none,
+	crash,
+	slam,
+	thud
+};
+struct Cue
+{
+	Sound sound{Sound::none};
+	double gain{0.0}; // of the volume of the sample
+	double pitch{1.0}; // of its pitch: lower for the heavy ones
+};
+// [m/s] slower than this nothing is heard: a nudge
+inline constexpr double quietSpeed{1.0};
+// [kg] a road vehicle lighter than this is no car: a pedestrian, a bicycle, a motorcycle
+inline constexpr double lightMass{400.0};
+// [s] the least between two sounds of the same two vehicles: a wreck pushed along by a train meets it in every frame
+inline constexpr double cueGap{0.3};
+// what is heard of a hit closing in at Closing [m/s], of a road vehicle of the Mass [kg] (the lighter one of two), which the hit
+// made a wreck of (Wrecked) or which was one already or only bumped
+Cue CueOf(double closing, double mass, bool wrecked);
 
 } // namespace roadcontact

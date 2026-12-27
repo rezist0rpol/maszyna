@@ -282,16 +282,18 @@ TController::adjust_desired_speed_for_obstacles() {
     if (VelDesired < 0.0)
         VelDesired = fVelMax; // bo VelDesired<0 oznacza prędkość maksymalną
 
-    // a car stops short of a level crossing a train keeps closed as short of a vehicle standing there, unless it is too near to
-    if( closedCrossing.has_value() && crossing_yield::Stops( vel, *closedCrossing ) ) {
-        auto const advice { crossing_yield::Advise( vel, *closedCrossing ) };
+    // a car stops short of a level crossing a train keeps closed as short of a vehicle standing there, unless it is too near to;
+    // short of rails a rail vehicle is on now however near it is
+    if( closedCrossing.has_value() && ( closedCrossing->occupied || crossing_yield::Stops( vel, closedCrossing->front ) ) ) {
+        auto const front { closedCrossing->front };
+        auto const advice { crossing_yield::Advise( vel, front ) };
         VelDesired = min_speed( VelDesired, std::floor( advice.velocity ) );
-        ActualProximityDist = std::min( ActualProximityDist, crossing_yield::StoppingGap( *closedCrossing ) );
+        ActualProximityDist = std::min( ActualProximityDist, crossing_yield::StoppingGap( front ) );
         if( advice.acceleration < 0.0 ) {
             AccPreferred = std::min( advice.acceleration, AccPreferred );
         }
         // and keeps an eye on it while braking for it or near it, standing too (crossing_yield::creep)
-        if( advice.acceleration < 0.0 || *closedCrossing < car_following::watchDistance ) {
+        if( advice.acceleration < 0.0 || front < car_following::watchDistance ) {
             ReactionTime = std::min( ReactionTime, 0.1 );
         }
     }

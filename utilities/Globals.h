@@ -615,6 +615,10 @@ struct global_settings {
 	// of a level crossing while a rail vehicle is on it or comes within 30 s (vehicle/crossingyield.h). no: it drives on over the
 	// crossing whatever comes, as before
 	bool collisionsRoadYield = true;
+	// physics.collisions.road.clearwrecks: with the road collisions acting, a road vehicle wrecked in one is taken off the road once
+	// it lay still for half a minute with the camera and the vehicle of the user further than 750 m from it (vehicle_table::
+	// clearRoadWrecks()). no: the wrecks stay where they came to rest for the rest of the run, as before
+	bool collisionsRoadClearWrecks = true;
 	// the buffer stops at the free ends of rail tracks (physics.bufferstops in eu07.ini, physics/bufferstop.h), with
 	// physics.collisions new: marked, the ends the scenery marks with the attribute bufferstop1 / bufferstop2 of the
 	// track; auto, those and the ends with a model of a stop placed at them; off, none. any other end keeps the

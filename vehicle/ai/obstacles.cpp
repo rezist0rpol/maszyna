@@ -354,9 +354,11 @@ TController::scan_obstacles( double const Range ) {
             Obstacle.distance = static_cast<float>( physics::Vehicle::CouplerDist( frontvehicle->physics, Obstacle.vehicle->physics ) );
         }
     }
-    // a car waits at a level crossing while a train comes, also where the road tells it nothing of the trains
+    // a car waits at a level crossing while a train comes, also where the road tells it nothing of the trains, and doesn't drive
+    // onto one it has no room to leave: behind a vehicle standing ahead, or all but
+    auto const queue { Obstacle.vehicle != nullptr && Obstacle.vehicle->physics->Vel < crossing_yield::queueSpeed };
     closedCrossing = is_car() ?
-        frontvehicle->FindClosedCrossing( routescandirection, obstaclescanrange ) :
+        frontvehicle->FindCrossingStop( routescandirection, obstaclescanrange, std::max( fLength, frontvehicle->GetLength() ), queue ? Obstacle.distance : crossing_yield::freeWay ) :
         std::nullopt;
 }
 

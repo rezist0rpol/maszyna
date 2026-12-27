@@ -50,6 +50,10 @@ namespace simulation::snapshot {
 class record; // simulation/simulationsnapshot.h
 }
 namespace driver_figure { struct cab_place; } // vehicle/driverfigure.h
+namespace crossing_yield { // vehicle/crossingyield.h
+struct Stop;
+struct State;
+}
 namespace etcstrackside { struct RouteRequest; } // vehicle/etcstrackside.h
 enum class script_language; // scripting/scriptscreens.h
 
@@ -1339,11 +1343,13 @@ public:
     // locates potential collision source within specified range, scanning its route in specified direction. InLine:
     // physics.derailment new, the scan goes on past a vehicle off the track beside the line (or beside this one off it)
     auto find_vehicle( int const Direction, double const Range, bool const InLine = false ) const -> std::tuple<TDynamicObject *, int, double, bool>;
-    // the AI of a road vehicle at the level crossings of the road collisions (vehicle/crossingyield.h): how far [m] its end at
-    // the coupler Direction is short of the room of the rails at the nearest crossing on its way within Range that a train keeps
-    // closed, less than 0 when it is already in it. none where there is no such crossing, or without the road collisions acting
-    // (physics.collisions new, physics.collisions.road) or with physics.collisions.road.yield no
-    std::optional<double> FindClosedCrossing( int const Direction, double const Range ) const;
+    // the AI of a road vehicle at the level crossings of the road collisions (vehicle/crossingyield.h): where its end at the
+    // coupler Direction has to stop before the crossings on its way within Range, those too near to each other to wait between
+    // taken as one (crossing_yield::StopBefore()): for a train which keeps one of them closed, or for a vehicle standing WayOut
+    // [m] ahead that would keep it on the rails. Length [m]: of the road vehicle with what it pulls. none where there is nothing
+    // to stop for, or without the road collisions acting (physics.collisions new, physics.collisions.road) or with
+    // physics.collisions.road.yield no
+    std::optional<crossing_yield::Stop> FindCrossingStop( int const Direction, double const Range, double const Length, double const WayOut ) const;
     // locates potential vehicle connected with specific coupling type and satisfying supplied predicate
     template <typename Predicate_>
     auto find_vehicle( CouplingSet const couplings, Predicate_ const Predicate ) -> TDynamicObject *;
@@ -1429,6 +1435,7 @@ public:
 
 class flank_zones; // vehicle/dynamic/flankzones.h
 class RoadZones; // vehicle/dynamic/roadzones.h
+class RoadCrashes; // vehicle/dynamic/roadcrashes.h
 struct LevelCrossing; // vehicle/dynamic/roadzones.h
 namespace roadcontact {
 struct Share; // vehicle/roadcontact.h
@@ -1480,10 +1487,11 @@ public:
     // the level crossings of the road collisions, none before the first update made them or without the road collisions
     RoadZones const *
         CrossingZones() const;
-    // whether the rail vehicles near the level crossing keep it closed to the road traffic (crossing_yield::Closed()): looked at
-    // again at most once a second of the simulation, for the drivers of the cars, which are updated one after another
-    bool
-        CrossingClosed( LevelCrossing const &Crossing ) const;
+    // what the rail vehicles near the level crossing make of it for the road traffic (crossing_yield::StateOf()): closed by one
+    // on it or coming, and whether one is on it now. looked at again at most once a second of the simulation, five times a
+    // second while it is closed, for the drivers of the cars, which are updated one after another
+    crossing_yield::State
+        CrossingState( LevelCrossing const &Crossing ) const;
     // a test run without the assets: the frames of the engines of the vehicles' draws count from the start of the test
     void
         restart_draws() { m_drawframe = 0; }
@@ -1665,12 +1673,25 @@ private:
     // a contact of update_off_track_contacts() of a vehicle off the track with a road vehicle on its lane
     // (vehicle_dynamic::RoadWreckMeets()), the footprints in the plan: the hit by the rules of the road collisions, not by those
     // of a vehicle on the rails, the road vehicle a wreck as it would be on its lane; then the one off the track moved out
-    static void
+    void
         roadWreckContact( TDynamicObject &loose, derail_motion::footprint const &loosePrint, TDynamicObject &car, derail_motion::footprint const &carPrint, derail_motion::contact const &hit );
+    // a contact of update_off_track_contacts() of a wrecked road vehicle off its lane with a rail vehicle on the rails
+    // (vehicle_dynamic::WreckMeetsRail()), the footprints in the plan: the hit by the rules of the road collisions, the force
+    // across the rails over the time the wreck crushes in, not over a step of the simulation, and the rail vehicle off the rails
+    // only for a blow that lifts it over the flange (roadcontact::BlowDerails()); then the wreck moved out
+    void
+        wreckRailContact( TDynamicObject &wreck, derail_motion::footprint const &wreckPrint, TDynamicObject &rail, derail_motion::footprint const &railPrint, derail_motion::contact const &hit );
     // the share of a road hit the vehicle takes; a wreck leaves its lane thrown by the hit, which the motion off the track
     // (vehicle/derailmotion.h) takes on
     static void
         takeRoadShare( TDynamicObject &vehicle, roadcontact::Share const &share, std::string_view const why );
+    // the sounds of the road hits and the wrecks on the roads (vehicle/dynamic/roadcrashes.h), made at the first use
+    RoadCrashes &
+        roadCrashState();
+    // physics.collisions.road.clearwrecks: the wrecks of the road collisions which lie still with nobody near are taken off the
+    // roads, as the vehicles which reach the end of the scenery are
+    void
+        clearRoadWrecks( double const deltaTime );
 
     double m_odometersavetimer { 0.0 }; // simulation time since the odometers were last saved
     // the most the bodies overlapped by, of the vehicles of update_off_track_contacts(), since it was logged last [m], and
@@ -1703,6 +1724,7 @@ private:
     };
     // by the pair, the places of the vehicles in the table, the earlier first: told in the same order in every run
     std::map<std::pair<std::uint32_t, std::uint32_t>, RoadMeeting> roadMeetings;
+    std::shared_ptr<RoadCrashes> roadCrashes;
 };
 
 

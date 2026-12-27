@@ -10,6 +10,8 @@ http://mozilla.org/MPL/2.0/.
 #include "stdafx.h"
 #include "vehicle/roadcontact.h"
 
+#include "physics/derailment.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -185,6 +187,101 @@ Crush CrushOf(Face const &first, Face const &second, double const energy)
 	return crushInSeries(first, second, energy);
 }
 
+namespace
+{
+
+// the overlap of the two footprints across the axis [m], none or less when they are apart there
+double overlapAcross(derail_motion::footprint const &first, derail_motion::footprint const &second, glm::dvec3 const &axis)
+{
+	auto const reach = [&axis](derail_motion::footprint const &print) {
+		return std::abs(glm::dot(print.axis, axis)) * print.half_length + std::abs(glm::dot(leftOf(print.axis), axis)) * print.half_width;
+	};
+	glm::dvec3 const apart{second.centre.x - first.centre.x, 0.0, second.centre.z - first.centre.z};
+	return reach(first) + reach(second) - std::abs(glm::dot(apart, axis));
+}
+
+} // namespace
+
+derail_motion::contact Approach(derail_motion::contact const &contact, derail_motion::footprint const &first, derail_motion::footprint const &second, glm::dvec3 const &relative)
+{
+	if (contact.depth < grazeDepth)
+	{
+		return contact;
+	}
+	// the time the closing speed made the overlap in, across the normal of the contact; where nothing closes in across it, none
+	auto const across{-glm::dot(relative, contact.normal)};
+	auto soonest{across >= closingFloor ? contact.depth / across : std::numeric_limits<double>::max()};
+	glm::dvec3 const apart{second.centre.x - first.centre.x, 0.0, second.centre.z - first.centre.z};
+	auto result{contact};
+	for (auto const &axis : {first.axis, leftOf(first.axis), second.axis, leftOf(second.axis)})
+	{
+		// out of the first into the second
+		auto const normal{glm::dot(apart, axis) >= 0.0 ? axis : -axis};
+		auto const closing{-glm::dot(relative, normal)};
+		auto const overlap{overlapAcross(first, second, axis)};
+		if (closing < closingFloor || overlap <= 0.0)
+		{
+			continue;
+		}
+		// the side they met by last is the one they met by
+		if (auto const time{overlap / closing}; time < soonest)
+		{
+			soonest = time;
+			result.normal = normal;
+			result.depth = overlap;
+		}
+	}
+	return result;
+}
+
+double FlangeSpeed()
+{
+	return std::sqrt(2.0 * derail_motion::gravity * flangeHeight) / (std::sin(flangeAngle) * std::cos(flangeAngle));
+}
+
+bool BlowDerails(double const ratio, double const impulse, double const mass)
+{
+	if (ratio < 3.0 * derailment::climbing_limit || mass <= 0.0)
+	{
+		return false;
+	}
+	return std::abs(impulse) >= 0.5 * mass * FlangeSpeed();
+}
+
+Cue CueOf(double const closing, double const mass, bool const wrecked)
+{
+	Cue result;
+	if (closing < quietSpeed)
+	{
+		return result;
+	}
+	if (mass < lightMass)
+	{
+		result.sound = Sound::thud;
+		result.gain = std::clamp(closing / 10.0, 0.4, 1.0);
+		return result;
+	}
+	// the heavier, the lower: a van, a lorry or a bus
+	if (mass >= largeCar)
+	{
+		result.pitch = 0.84;
+	}
+	else if (mass >= midCar)
+	{
+		result.pitch = 0.92;
+	}
+	if (wrecked && closing >= wreckSpeed)
+	{
+		// from the wreck speed at half the volume to all of it at 60 km/h and more
+		result.sound = Sound::crash;
+		result.gain = std::clamp(0.5 + 0.5 * (closing - wreckSpeed) / (60.0 / 3.6 - wreckSpeed), 0.5, 1.0);
+		return result;
+	}
+	result.sound = Sound::slam;
+	result.gain = std::clamp(closing / 8.0, 0.3, 1.0);
+	return result;
+}
+
 Outcome Respond(derail_motion::contact const &contact, Body const &first, Body const &second)
 {
 	Outcome result;
@@ -227,8 +324,10 @@ Outcome Respond(derail_motion::contact const &contact, Body const &first, Body c
 	// the mean force across the guide of each through the hit, of the impulse over its time: no shorter than a hundredth of a
 	// second, of two faces which hardly crush
 	result.duration = std::max(2.0 * (crush.first + crush.second) / result.closing, shortestHit);
-	result.first.across = -glm::dot(result.impulse, leftOf(first.guide)) / result.duration;
-	result.second.across = glm::dot(result.impulse, leftOf(second.guide)) / result.duration;
+	result.first.blow = -glm::dot(result.impulse, leftOf(first.guide));
+	result.second.blow = glm::dot(result.impulse, leftOf(second.guide));
+	result.first.across = result.first.blow / result.duration;
+	result.second.across = result.second.blow / result.duration;
 	return result;
 }
 

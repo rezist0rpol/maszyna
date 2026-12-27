@@ -363,6 +363,43 @@ existing data.
   the trains. One too near to stop (it would need more than 6 m/s²) goes on over it. Before, the traffic drove on under
   the trains, which the road collisions make wrecks of. Notices: cars queue at the crossings before the trains; with
   `monitor` they drive on as before. Needs: nothing; `physics.collisions.road.yield no` brings back the earlier behaviour.
+- **Road collisions are heard, and what they leave is dealt with** (`physics.collisions.road`): a hit of a road vehicle and a
+  train, of two road vehicles, or of a wreck struck again is heard from where it happened, as loud in the cabs of the vehicle
+  struck as outside it and as any sound from outside in another vehicle: a crash for a car made a wreck at 15 km/h or more
+  (louder up to 60 km/h, and followed by up to three slams within a second and a half, as the wreck would tumble), a slam for
+  the hits after it and for the bumps from 1 m/s, a thud for a road vehicle under 400 kg, lower for the heavy ones. Before,
+  a road collision was silent unless the vehicle's own `.mmd` had a `derail:` sound. Needs: the optional sounds
+  `sounds/roadcrash_hit1`, `roadcrash_hit2`... , `sounds/roadcrash_slam1`... and `sounds/roadcrash_thud1`... (any of the
+  sound formats, numbered from 1 with no gap, up to 9 of a kind, one drawn for each hit); without them nothing is heard,
+  as before. The log tells of each (`road collision: a hit heard from <vehicle>, volume ...`, with the sound logs).
+  Also, with the road collisions acting:
+  - **a train no longer goes through the nose of a car.** The contact was taken across the side the two bodies overlap
+    least by; a train goes up to 0.9 m in a step of the simulation at 160 km/h, further than the nose of a car reached into
+    its way, so that side was the one along the train, nothing closed in across it, and the train went through. Now, where
+    nothing closes in across that side and the bodies are 0.3 m or more in each other, the hit is across the side they
+    close in by. Under 0.3 m the car is grazed, as before. Notices: a car standing with its nose in the way of a train is
+    hit at any speed of the train; a car creeping into the side of a passing train is caught by it.
+  - **cars wait before the first track of a line** (`physics.collisions.road.yield`): the crossings of one road too near to
+    each other for the vehicle to wait between them (its length and 3.5 m) are one crossing to it. Before, a car stopped
+    2.5 m short of the rails the train came on, which at a line of two tracks is on the other track, and the next train
+    there ran into it. Once any part of it is over the rails it clears them all, and stops only short of rails a rail
+    vehicle is on now, however near it is. It also doesn't drive onto a crossing it has no room to leave, behind a
+    vehicle standing ahead (slower than 5 km/h) nearer than its length and 2 m past the last rails. Notices: cars queue
+    before the crossing, not on it.
+  - **a wrecked car no longer derails a train by running into its side.** The wreck of a road collision off its lane meets
+    a rail vehicle on the rails by the rules of the road collisions: the force across the rails is the impulse over the time
+    the wreck crushes in (it was the impulse over the step of the simulation: 7.8 kN s of a car of 1.2 t told as 392 kN,
+    which took a wagon of 22 t off the rails, and a train into it after), and a blow across takes a rail vehicle off the
+    rails only at three times the climbing limit and with the impulse that gives the end struck, half of the mass, the
+    speed across at which a wheel runs up a flange of 28 mm at 70 degrees, 2.3 m/s. The same for a car on its lane running
+    into the side of a train. Notices: a car or a van no longer derails a train from the side, a lorry or a bus at speed
+    still does.
+  - **wrecks are taken off the roads** (`physics.collisions.road.clearwrecks`, default `yes`): the wreck of a road
+    collision which lay still for 30 s is taken off the road, as a vehicle reaching the end of the scenery is, once the
+    camera and the vehicle of the user are further than 750 m from it (`road collisions: the wreck of <vehicle> taken off
+    the road`). Before, it lay there for the rest of the run, the cars queued behind where it left its lane, and each train
+    passing ran into it again. A wreck of a spawn point of the traffic comes back from it whole. Needs: nothing;
+    `physics.collisions.road.clearwrecks no` brings back the earlier behaviour.
 - **A switch run through from its frog end is told and kept** (#587): `switch <name> run through by <vehicle> at
   <v> km/h` in the log with any `physics.derailment`, the switch keeps it for the rest of the run (and in snapshots),
   and a scenery that declares the memory cell and event `__simulation.runthrough` is told. With `physics.derailment new`

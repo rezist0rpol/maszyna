@@ -18,9 +18,12 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Logs.h"
 #include "utilities/Timer.h"
 #include "vehicle/dynamic/internal.h"
+#include "vehicle/dynamic/roadcrashes.h"
 #include "vehicle/dynamic/roadzones.h"
 #include "vehicle/crossingyield.h"
 #include "vehicle/roadcontact.h"
+#include "vehicle/Camera.h"
+#include "vehicle/Train.h"
 #include "utilities/utilities.h"
 #include "world/Track.h"
 #include "world/WayCrossing.h"
@@ -167,7 +170,8 @@ void damageRailVehicle(physics::Vehicle &physics, roadcontact::Share const &shar
 		return;
 	}
 	auto const across{std::abs(share.across)};
-	if (auto const ratio{derail_motion::pull_ratio(across, 0.5 * std::numbers::pi, mass, physics.NAxles())}; ratio >= 3.0 * derailment::climbing_limit)
+	// off the rails at once for a blow hard enough and long enough to lift its end over the flange
+	if (auto const ratio{derail_motion::pull_ratio(across, 0.5 * std::numbers::pi, mass, physics.NAxles())}; roadcontact::BlowDerails(ratio, share.blow, mass))
 	{
 		physics.DerailFlank(share.across >= 0.0 ? 1 : -1, across / mass, std::format("Y/Q {:.2f} from a road vehicle, {:.0f} kN across, {}", std::min(ratio, 99.0), across / 1000.0, why));
 	}
@@ -197,6 +201,97 @@ bool takeHit(TDynamicObject &vehicle, roadcontact::Share const &share, std::stri
 	return false;
 }
 
+// along the track of a vehicle on it, in the plan, as the footprints of the contacts off the track are
+glm::dvec3 planGuideOf(TDynamicObject const &vehicle)
+{
+	auto const front{world_geometry::plan_vector(vehicle.VectorFront())};
+	glm::dvec3 const level{front.x, 0.0, front.z};
+	return glm::length(level) > 1e-6 ? glm::normalize(level) : glm::dvec3{0.0, 0.0, 1.0};
+}
+
+// a wreck off its lane, or a derailed vehicle, in the hit of vehicle/roadcontact.h: free, as its motion off the track has it
+roadcontact::Body looseBodyOf(TDynamicObject const &vehicle, derail_motion::footprint const &print)
+{
+	auto const &motion{vehicle.physics->OffTrack};
+	roadcontact::Body body;
+	body.rail = false == roadVehicle(vehicle);
+	body.mass = vehicle.physics->TotalMass();
+	body.print = print;
+	body.guide = print.axis;
+	body.loose = true;
+	body.velocity = motion.velocity();
+	body.yawRate = motion.yaw_rate();
+	return body;
+}
+
+// the two of a hit, the footprints they met by
+struct HitPair
+{
+	TDynamicObject const &first;
+	derail_motion::footprint const &firstPrint;
+	TDynamicObject const &second;
+	derail_motion::footprint const &secondPrint;
+};
+
+// what is heard of the hit of the pair (roadcontact::CueOf()): from the rail vehicle of the two where there is one, else from
+// the second (in the contacts off the track the one still on its lane), from where the two met, as high as a bumper
+void hearHit(RoadCrashes &crashes, HitPair const &pair, derail_motion::contact const &hit, roadcontact::Outcome const &outcome)
+{
+	auto const firstRoad{roadVehicle(pair.first)};
+	auto const secondRoad{roadVehicle(pair.second)};
+	if (false == firstRoad && false == secondRoad)
+	{
+		return;
+	}
+	// the road vehicle of the two, of two of them the lighter one
+	auto const firstCar{firstRoad && (false == secondRoad || pair.first.physics->TotalMass() <= pair.second.physics->TotalMass())};
+	auto const &car{firstCar ? pair.first : pair.second};
+	auto const cue{roadcontact::CueOf(outcome.closing, car.physics->TotalMass(), outcome.first.wrecked || outcome.second.wrecked)};
+	if (cue.sound == roadcontact::Sound::none)
+	{
+		return;
+	}
+	auto const fromFirst{false == firstRoad && secondRoad};
+	auto const &print{fromFirst ? pair.firstPrint : pair.secondPrint};
+	glm::dvec3 const apart{hit.point.x - print.centre.x, 0.0, hit.point.z - print.centre.z};
+	glm::dvec3 const left{print.axis.z, 0.0, -print.axis.x};
+	RoadCrashes::Hit heard;
+	heard.cue = cue;
+	heard.carrier = fromFirst ? &pair.first : &pair.second;
+	heard.offset = glm::vec3{static_cast<float>(std::clamp(glm::dot(apart, left), -print.half_width, print.half_width)), 1.f,
+	                         static_cast<float>(std::clamp(glm::dot(apart, print.axis), -print.half_length, print.half_length))};
+	heard.car = car.m_tableindex;
+	crashes.Hear(heard, Timer::GetTime());
+}
+
+// [m] a wreck lying still is taken off the road with the camera and the vehicle of the user further from it than this
+constexpr double wreckClearRange{750.0};
+// [s] and no sooner than it lay still for this long
+constexpr double wreckRestTime{30.0};
+// [s] between two looks at the wrecks
+constexpr double wreckLookPeriod{2.0};
+
+// whether the wreck of a road collision may be taken off the road: not the vehicle of the user, nor one the camera is in
+bool clearableWreck(TDynamicObject const &vehicle)
+{
+	if (false == vehicle.bEnabled || false == roadVehicle(vehicle) || false == vehicle.physics->RoadWreck())
+	{
+		return false;
+	}
+	return (simulation::Train == nullptr || simulation::Train->Dynamic() != &vehicle) && Global.pCamera.m_owner != &vehicle;
+}
+
+// whether anyone is near enough to see the wreck go
+bool watched(TDynamicObject const &wreck)
+{
+	auto const position{wreck.GetPosition()};
+	if (glm::length(position - Global.pCamera.Pos) < wreckClearRange)
+	{
+		return true;
+	}
+	return simulation::Train != nullptr && simulation::Train->Dynamic() != nullptr && glm::length(position - simulation::Train->Dynamic()->GetPosition()) < wreckClearRange;
+}
+
 } // namespace
 
 void vehicle_table::updateRoadContacts(double const deltaTime)
@@ -207,12 +302,22 @@ void vehicle_table::updateRoadContacts(double const deltaTime)
 	{
 		return;
 	}
+	if (acting)
+	{
+		// the slams which follow a crash, and the wrecks lying about
+		roadCrashState().Update(Timer::GetTime());
+		clearRoadWrecks(deltaTime);
+	}
 	if (roadZones == nullptr)
 	{
 		roadZones = std::make_shared<RoadZones>();
 	}
 	if (false == roadZones->BuiltFor(simulation::Paths))
 	{
+		if (acting)
+		{
+			roadCrashState().LoadSounds();
+		}
 		auto const started{off_track_clock::now()};
 		roadZones->Build(simulation::Paths, Global.collisionsRoadJunctions);
 		WriteLog(std::format("road collisions: the crossing zones of {} level crossings and {} crossings of roads, over {} tracks, made in {:.0f} ms", roadZones->RailCrossings(),
@@ -288,43 +393,48 @@ void vehicle_table::roadContact(TDynamicObject &first, TDynamicObject &second, b
 	{
 		return;
 	}
-	auto const hit{derail_motion::collide(contactPrintOf(first), contactPrintOf(second))};
-	if (false == hit.has_value())
+	auto const firstPrint{contactPrintOf(first)};
+	auto const secondPrint{contactPrintOf(second)};
+	auto const found{derail_motion::collide(firstPrint, secondPrint)};
+	if (false == found.has_value())
 	{
 		return;
 	}
 	auto const firstVelocity{guideOf(first) * first.physics->V()};
 	auto const secondVelocity{guideOf(second) * second.physics->V()};
-	auto const closing{-glm::dot(secondVelocity - firstVelocity, hit->normal)};
+	// by the side the two came into each other by: a train goes further in a step than the nose of a car reaches into its way
+	auto const hit{roadcontact::Approach(*found, firstPrint, secondPrint, secondVelocity - firstVelocity)};
+	auto const closing{-glm::dot(secondVelocity - firstVelocity, hit.normal)};
 	auto const key{std::pair{first.m_tableindex, second.m_tableindex}};
-	auto found{roadMeetings.find(key)};
-	if (found == roadMeetings.end())
+	auto meetingFound{roadMeetings.find(key)};
+	if (meetingFound == roadMeetings.end())
 	{
 		if (closing < roadcontact::closingFloor)
 		{
 			// in each other without closing in: placed so by the scenery, or touching. nothing to tell
 			return;
 		}
-		tellHit(first, second, hit->normal, closing, acting);
-		found = roadMeetings.try_emplace(key).first;
-		found->second.names = std::format("{} and {}", first.physics->Name, second.physics->Name);
+		tellHit(first, second, hit.normal, closing, acting);
+		meetingFound = roadMeetings.try_emplace(key).first;
+		meetingFound->second.names = std::format("{} and {}", first.physics->Name, second.physics->Name);
 	}
-	auto &meeting{found->second};
+	auto &meeting{meetingFound->second};
 	meeting.seen = true;
-	meeting.depth = std::max(meeting.depth, hit->depth);
+	meeting.depth = std::max(meeting.depth, found->depth);
 	// with no damage of the crashes (crashdamage no, the debug mode) the hits are only told, the vehicles go through each other
 	if (false == acting || closing < roadcontact::closingFloor || false == Global.crash_damage || DebugModeFlag)
 	{
 		return;
 	}
-	auto const outcome{roadcontact::Respond(*hit, roadBodyOf(first), roadBodyOf(second))};
+	auto const outcome{roadcontact::Respond(hit, roadBodyOf(first), roadBodyOf(second))};
 	auto const why{std::format("{} and {} closing in at {:.0f} km/h", first.physics->Name, second.physics->Name, outcome.closing * 3.6)};
+	hearHit(roadCrashState(), HitPair{first, firstPrint, second, secondPrint}, hit, outcome);
 	takeRoadShare(first, outcome.first, why);
 	takeRoadShare(second, outcome.second, why);
 	// a wreck meets the other one in the contacts off the track from now on, not here: the meeting ends, not told as a parting
 	if (false == onItsTrack(first) || false == onItsTrack(second))
 	{
-		roadMeetings.erase(found);
+		roadMeetings.erase(meetingFound);
 	}
 }
 
@@ -332,6 +442,12 @@ bool vehicle_dynamic::RoadWreckMeets(TDynamicObject const &other)
 {
 	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == DebugModeFlag};
 	return acting && roadVehicle(other) && onItsTrack(other);
+}
+
+bool vehicle_dynamic::WreckMeetsRail(TDynamicObject const &loose, TDynamicObject const &other)
+{
+	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == DebugModeFlag};
+	return acting && roadVehicle(loose) && loose.physics->RoadWreck() && false == roadVehicle(other) && onItsTrack(other);
 }
 
 derail_motion::footprint vehicle_dynamic::RoadPrintOf(TDynamicObject const &car)
@@ -357,24 +473,16 @@ void vehicle_table::takeRoadShare(TDynamicObject &vehicle, roadcontact::Share co
 void vehicle_table::roadWreckContact(TDynamicObject &loose, derail_motion::footprint const &loosePrint, TDynamicObject &car, derail_motion::footprint const &carPrint, derail_motion::contact const &hit)
 {
 	auto &motion{loose.physics->OffTrack};
-	roadcontact::Body looseBody;
-	looseBody.rail = false == roadVehicle(loose);
-	looseBody.mass = loose.physics->TotalMass();
-	looseBody.print = loosePrint;
-	looseBody.guide = loosePrint.axis;
-	looseBody.loose = true;
-	looseBody.velocity = motion.velocity();
-	looseBody.yawRate = motion.yaw_rate();
+	auto const looseBody{looseBodyOf(loose, loosePrint)};
 	// the car along its lane, in the plan as the motion off the track is
 	roadcontact::Body carBody;
 	carBody.mass = car.physics->TotalMass();
 	carBody.print = carPrint;
-	auto const front{world_geometry::plan_vector(car.VectorFront())};
-	glm::dvec3 const level{front.x, 0.0, front.z};
-	carBody.guide = glm::length(level) > 1e-6 ? glm::normalize(level) : glm::dvec3{0.0, 0.0, 1.0};
+	carBody.guide = planGuideOf(car);
 	carBody.speed = car.physics->V();
 	if (auto const outcome{roadcontact::Respond(hit, looseBody, carBody)}; outcome.closing >= roadcontact::closingFloor)
 	{
+		hearHit(roadCrashState(), HitPair{loose, loosePrint, car, carPrint}, hit, outcome);
 		motion.kick(outcome.first.velocity, outcome.first.yawRate);
 		loose.physics->SetV(motion.speed());
 		takeRoadShare(car, outcome.second, std::format("{} and {} closing in at {:.0f} km/h", loose.physics->Name, car.physics->Name, outcome.closing * 3.6));
@@ -387,19 +495,93 @@ void vehicle_table::roadWreckContact(TDynamicObject &loose, derail_motion::footp
 	}
 }
 
+void vehicle_table::wreckRailContact(TDynamicObject &wreck, derail_motion::footprint const &wreckPrint, TDynamicObject &rail, derail_motion::footprint const &railPrint, derail_motion::contact const &found)
+{
+	auto &motion{wreck.physics->OffTrack};
+	auto const wreckBody{looseBodyOf(wreck, wreckPrint)};
+	// the rail vehicle along its rails, in the plan as the motion off the track is
+	roadcontact::Body railBody;
+	railBody.rail = true;
+	railBody.mass = rail.physics->TotalMass();
+	railBody.print = railPrint;
+	railBody.guide = planGuideOf(rail);
+	railBody.speed = rail.physics->V();
+	railBody.frontYield = rail.physics->EndGivesAt(VehicleEnd::front);
+	railBody.rearYield = rail.physics->EndGivesAt(VehicleEnd::rear);
+	// by the side the two came into each other by, as on the crossing: the train goes further in a step than the wreck lies in its way
+	auto const hit{roadcontact::Approach(found, wreckPrint, railPrint, railBody.guide * railBody.speed - wreckBody.velocity)};
+	if (auto const outcome{roadcontact::Respond(hit, wreckBody, railBody)}; outcome.closing >= roadcontact::closingFloor)
+	{
+		hearHit(roadCrashState(), HitPair{wreck, wreckPrint, rail, railPrint}, hit, outcome);
+		motion.kick(outcome.first.velocity, outcome.first.yawRate);
+		wreck.physics->SetV(motion.speed());
+		takeRoadShare(rail, outcome.second, std::format("{} and the wreck of {} closing in at {:.0f} km/h", rail.physics->Name, wreck.physics->Name, outcome.closing * 3.6));
+	}
+	// moved out of the rail vehicle, the shortest way
+	if (auto const correction{derail_motion::contact_correction * std::max(0.0, found.depth - derail_motion::contact_slop)}; correction > 0.0)
+	{
+		motion.nudge(-found.normal * correction);
+		wreck.place_off_track();
+	}
+}
+
+RoadCrashes &vehicle_table::roadCrashState()
+{
+	if (roadCrashes == nullptr)
+	{
+		roadCrashes = std::make_shared<RoadCrashes>();
+	}
+	return *roadCrashes;
+}
+
+void vehicle_table::clearRoadWrecks(double const deltaTime)
+{
+	if (false == Global.collisionsRoadClearWrecks || false == Global.crash_damage || DebugModeFlag)
+	{
+		return;
+	}
+	auto &crashes{roadCrashState()};
+	crashes.sinceLooked += deltaTime;
+	if (crashes.sinceLooked < wreckLookPeriod)
+	{
+		return;
+	}
+	auto const elapsed{std::exchange(crashes.sinceLooked, 0.0)};
+	for (auto *vehicle : m_items)
+	{
+		if (false == clearableWreck(*vehicle))
+		{
+			continue;
+		}
+		auto const &motion{vehicle->physics->OffTrack};
+		auto const resting{motion.active() ? motion.at_rest() : std::abs(vehicle->physics->V()) < 0.1};
+		if (crashes.Rested(vehicle->m_tableindex, resting, elapsed) < wreckRestTime || watched(*vehicle))
+		{
+			continue;
+		}
+		// the way the vehicles reaching the end of the scenery go: marked here, taken off its track once all vehicles made their move
+		WriteLog(std::format("road collisions: the wreck of {} taken off the road, {:.0f} m from the camera", vehicle->name(), glm::length(vehicle->GetPosition() - Global.pCamera.Pos)));
+		crashes.Forget(vehicle->m_tableindex);
+		vehicle->bEnabled = false;
+		TDynamicObject::bDynamicRemove = true;
+	}
+}
+
 RoadZones const *vehicle_table::CrossingZones() const
 {
 	return roadZones != nullptr && roadZones->TrackCount() > 0 ? roadZones.get() : nullptr;
 }
 
-bool vehicle_table::CrossingClosed(LevelCrossing const &crossing) const
+crossing_yield::State vehicle_table::CrossingState(LevelCrossing const &crossing) const
 {
 	// [s] of the simulation between two looks at the same crossing: a train at 160 km/h comes 44 m nearer meanwhile
 	constexpr double recheck{1.0};
+	// [s] and between two looks at one a rail vehicle keeps closed: whether a train is on the rails now is told to a car that near
+	constexpr double recheckClosed{0.2};
 	// no more tracks along the rails to each side than this, for the tracks of a few metres of some sceneries
 	constexpr int mostTracks{200};
 	auto const now{Timer::GetTime()};
-	if (auto const recent{crossing.look.Recent(now, recheck)}; recent.has_value())
+	if (auto const recent{crossing.look.Recent(now, recheck, recheckClosed)}; recent.has_value())
 	{
 		return *recent;
 	}
@@ -431,7 +613,7 @@ bool vehicle_table::CrossingClosed(LevelCrossing const &crossing) const
 			++count;
 		}
 	}
-	auto const closed{crossing_yield::Closed(trains)};
-	crossing.look.Store(now, closed);
-	return closed;
+	auto const state{crossing_yield::StateOf(trains)};
+	crossing.look.Store(now, state);
+	return state;
 }

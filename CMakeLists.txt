@@ -278,6 +278,7 @@ set(SOURCES
 "vehicle/dynamic/flankzones.cpp"
 "vehicle/dynamic/roadzones.cpp"
 "vehicle/dynamic/roadcontacts.cpp"
+"vehicle/dynamic/roadcrashes.cpp"
 "vehicle/dynamic/bufferstop.cpp"
 "world/bufferstops.cpp"
 "vehicle/dynamic/couplers.cpp"

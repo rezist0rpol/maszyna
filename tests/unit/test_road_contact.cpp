@@ -279,3 +279,153 @@ TEST_CASE("a wreck sliding into a car on its lane: the car is a wreck at the wre
 	CHECK(bump.first.velocity.z < 0.0);
 	CHECK(std::abs(bump.second.velocity.z) < 1e-9);
 }
+
+TEST_CASE("a train at 120 km/h goes through no nose of a car: the hit is by the side the two came into each other by") {
+	// the car waits across the rails, its front 0.5 m inside the right side of the way of the train. the front of the train is
+	// 0.6 m past the near side of the car, as after one step of 20 ms at 120 km/h: the two overlap least across the train
+	auto const passing{body(true, 50e3, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, 120.0 * kmh, 24.0, 2.9)};
+	auto const face{12.0 - dm::buffer_length};
+	auto const waiting{body(false, 1500.0, {1.45 + 2.25 - 0.5, 0.0, face + 0.9 - 0.6}, {-1.0, 0.0, 0.0}, 0.0, 4.5, 1.8)};
+	auto const contact{meet(passing, waiting)};
+	REQUIRE(contact.has_value());
+	CHECK(contact->depth == doctest::Approx(0.5));
+	CHECK(std::abs(contact->normal.x) == doctest::Approx(1.0));
+	// nothing closes in across the train: by the least overlap alone the train went through the nose of the car
+	CHECK(rc::Respond(*contact, passing, waiting).closing < rc::closingFloor);
+	auto const relative{waiting.guide * waiting.speed - passing.guide * passing.speed};
+	auto const approach{rc::Approach(*contact, passing.print, waiting.print, relative)};
+	CHECK(approach.normal.z == doctest::Approx(1.0));
+	CHECK(approach.depth == doctest::Approx(0.6));
+	auto const hit{rc::Respond(approach, passing, waiting)};
+	CHECK(hit.closing == doctest::Approx(120.0 * kmh));
+	CHECK(hit.second.wrecked);
+	CHECK(hit.first.side == rc::Side::front);
+	// thrown on along the way of the train, and turned: it was struck by its nose
+	CHECK(hit.second.velocity.z > 0.0);
+	CHECK(std::abs(hit.second.yawRate) > 1.0);
+}
+
+TEST_CASE("a car standing askew with its nose in the way of a train at 160 km/h is hit by the front of the train, not shoved aside") {
+	// the car 2 degrees off the square, its nose some 0.5 m inside the way of the train, whose front went 0.8 m past its near
+	// side in the step. the least overlap is the one across the train or along the car: across those the train closes in at
+	// nothing, or at what the car stands askew by, some 5 km/h, enough to make a wreck of it shoved aside while the train goes
+	// on through its nose
+	auto const passing{body(true, 120e3, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, 160.0 * kmh, 19.24, 3.0)};
+	auto const face{0.5 * 19.24 - dm::buffer_length};
+	for (auto const angle : {-2.0, 2.0}) {
+		CAPTURE(angle);
+		auto const askew{glm::normalize(glm::dvec3{-std::cos(glm::radians(angle)), 0.0, std::sin(glm::radians(angle))})};
+		auto const waiting{body(false, 1200.0, {1.5 + 2.3 - 0.5, 0.0, face + 0.85 - 0.8}, askew, 0.0, 4.6, 1.7)};
+		auto const contact{meet(passing, waiting)};
+		REQUIRE(contact.has_value());
+		CHECK(rc::Respond(*contact, passing, waiting).closing < 10.0 * kmh);
+		auto const approach{rc::Approach(*contact, passing.print, waiting.print, -passing.guide * passing.speed)};
+		// along the train, or across the car, which is 2 degrees off it
+		CHECK(approach.normal.z > 0.999);
+		auto const hit{rc::Respond(approach, passing, waiting)};
+		CHECK(hit.closing == doctest::Approx(160.0 * kmh).epsilon(0.001));
+		CHECK(hit.second.wrecked);
+		CHECK(hit.first.side == rc::Side::front);
+		CHECK(hit.second.velocity.z > 10.0);
+	}
+}
+
+TEST_CASE("a car with its nose under 0.3 m inside the way of a train is grazed, not hit; one closing in across the contact keeps its contact") {
+	auto const passing{body(true, 50e3, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, 120.0 * kmh, 24.0, 2.9)};
+	auto const face{12.0 - dm::buffer_length};
+	auto const grazed{body(false, 1500.0, {1.45 + 2.25 - 0.2, 0.0, face + 0.9 - 0.6}, {-1.0, 0.0, 0.0}, 0.0, 4.5, 1.8)};
+	auto const graze{meet(passing, grazed)};
+	REQUIRE(graze.has_value());
+	auto const kept{rc::Approach(*graze, passing.print, grazed.print, grazed.guide * grazed.speed - passing.guide * passing.speed)};
+	CHECK(kept.depth == doctest::Approx(graze->depth));
+	CHECK(glm::length(kept.normal - graze->normal) < 1e-12);
+	CHECK(rc::Respond(kept, passing, grazed).closing < rc::closingFloor);
+	// a car at 70 km/h into the side of the train, already 0.5 m in: it closes in across that side, which is the contact
+	auto const striking{body(false, 1500.0, {1.45 + 2.25 - 0.5, 0.0, 0.0}, {-1.0, 0.0, 0.0}, 70.0 * kmh, 4.5, 1.8)};
+	auto const side{meet(passing, striking)};
+	REQUIRE(side.has_value());
+	auto const same{rc::Approach(*side, passing.print, striking.print, striking.guide * striking.speed - passing.guide * passing.speed)};
+	CHECK(glm::length(same.normal - side->normal) < 1e-12);
+	CHECK(same.depth == doctest::Approx(side->depth));
+}
+
+TEST_CASE("a car creeping into the side of a passing train is caught by it once it is 0.3 m in, and by nothing while the train stands") {
+	// slower than the closing floor, so no hit across the side stops it: 0.4 m in, beside the front half of the vehicle
+	auto const passing{body(true, 50e3, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, 60.0 * kmh, 24.0, 2.9)};
+	auto const creeping{body(false, 1500.0, {1.45 + 2.25 - 0.4, 0.0, 5.0}, {-1.0, 0.0, 0.0}, 0.05, 4.5, 1.8)};
+	auto const contact{meet(passing, creeping)};
+	REQUIRE(contact.has_value());
+	auto const relative{creeping.guide * creeping.speed - passing.guide * passing.speed};
+	auto const caught{rc::Approach(*contact, passing.print, creeping.print, relative)};
+	CHECK(caught.normal.z == doctest::Approx(1.0));
+	CHECK(rc::Respond(caught, passing, creeping).second.wrecked);
+	// beside the rear half the vehicle goes away from it along the rails: left for the front of the next one
+	auto const behind{body(false, 1500.0, {1.45 + 2.25 - 0.4, 0.0, -5.0}, {-1.0, 0.0, 0.0}, 0.05, 4.5, 1.8)};
+	auto const trailing{meet(passing, behind)};
+	REQUIRE(trailing.has_value());
+	CHECK(std::abs(rc::Approach(*trailing, passing.print, behind.print, relative).normal.x) == doctest::Approx(1.0));
+	// a standing train: nothing closes in at the floor or faster
+	auto const standing{body(true, 50e3, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, 0.0, 24.0, 2.9)};
+	auto const leaning{rc::Approach(*contact, standing.print, creeping.print, creeping.guide * creeping.speed)};
+	CHECK(std::abs(leaning.normal.x) == doctest::Approx(1.0));
+}
+
+TEST_CASE("a blow across the rails takes a rail vehicle off them only when it lifts its end over the flange") {
+	CHECK(rc::FlangeSpeed() == doctest::Approx(2.306).epsilon(0.001));
+	// the wreck of a car of 1.2 t into the side of a wagon of 22.3 t: 7.84 kN s, told as 392 kN over a step of 20 ms, a Y/Q of 7.17
+	CHECK(dm::pull_ratio(392e3, 0.5 * 3.14159265358979323846, 22.3e3, 4) == doctest::Approx(7.17).epsilon(0.005));
+	CHECK_FALSE(rc::BlowDerails(7.17, 7.84e3, 22.3e3));
+	// the same either way across
+	CHECK_FALSE(rc::BlowDerails(7.17, -7.84e3, 22.3e3));
+	// a lorry of 40 t at 60 km/h into it: some 260 kN s
+	CHECK(rc::BlowDerails(7.17, 260e3, 22.3e3));
+	CHECK(rc::BlowDerails(7.17, -260e3, 22.3e3));
+	// the blow that just gives half of the mass the flange speed
+	auto const least{0.5 * 22.3e3 * rc::FlangeSpeed()};
+	CHECK(rc::BlowDerails(7.17, least * 1.01, 22.3e3));
+	CHECK_FALSE(rc::BlowDerails(7.17, least * 0.99, 22.3e3));
+	// a long push under three times the climbing limit is no blow, however much it adds up to
+	CHECK_FALSE(rc::BlowDerails(3.5, 260e3, 22.3e3));
+	CHECK_FALSE(rc::BlowDerails(7.17, 260e3, 0.0));
+}
+
+TEST_CASE("the hit tells the impulse across each of the two: the mean force across times its duration") {
+	auto const passing{body(true, 50e3, {0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, 60.0 * kmh, 24.0, 2.9)};
+	auto const striking{body(false, 1500.0, {1.45 + 2.25 - 0.05, 0.0, 0.0}, {-1.0, 0.0, 0.0}, 70.0 * kmh, 4.5, 1.8)};
+	auto const contact{meet(passing, striking)};
+	REQUIRE(contact.has_value());
+	auto const hit{rc::Respond(*contact, passing, striking)};
+	REQUIRE(hit.duration > 0.0);
+	CHECK(hit.first.blow == doctest::Approx(hit.first.across * hit.duration));
+	CHECK(hit.second.blow == doctest::Approx(hit.second.across * hit.duration));
+	// the car of 1.5 t stopped from 70 km/h and thrown back with the restitution: some 32 kN s on the train, to its right
+	CHECK(hit.first.blow == doctest::Approx(-(1.0 + rc::restitution) * 1500.0 * 70.0 * kmh).epsilon(0.02));
+	// far short of what lifts an end of the 50 t over the flange
+	CHECK_FALSE(rc::BlowDerails(99.0, hit.first.blow, 50e3));
+}
+
+TEST_CASE("what is heard of a hit: nothing of a nudge, a thud of something light, a crash of a wreck at speed, a slam otherwise") {
+	using enum rc::Sound;
+	CHECK(rc::CueOf(0.5, 1500.0, false).sound == none);
+	CHECK(rc::CueOf(0.5, 1500.0, true).sound == none);
+	// a cyclist, a pedestrian
+	CHECK(rc::CueOf(60.0 * kmh, 90.0, true).sound == thud);
+	CHECK(rc::CueOf(60.0 * kmh, 90.0, true).gain == doctest::Approx(1.0));
+	CHECK(rc::CueOf(10.0 * kmh, 90.0, true).gain == doctest::Approx(0.4));
+	// a car made a wreck at the wreck speed and faster: louder up to 60 km/h
+	auto const slow{rc::CueOf(rc::wreckSpeed, 1500.0, true)};
+	CHECK(slow.sound == crash);
+	CHECK(slow.gain == doctest::Approx(0.5));
+	CHECK(rc::CueOf(37.5 * kmh, 1500.0, true).gain == doctest::Approx(0.75));
+	CHECK(rc::CueOf(60.0 * kmh, 1500.0, true).gain == doctest::Approx(1.0));
+	CHECK(rc::CueOf(160.0 * kmh, 1500.0, true).gain == doctest::Approx(1.0));
+	// a train pushing a car at walking speed makes a wreck of it too, without the crash; so a wreck struck again, and a bump
+	CHECK(rc::CueOf(5.0 * kmh, 1500.0, true).sound == slam);
+	CHECK(rc::CueOf(40.0 * kmh, 1500.0, false).sound == slam);
+	CHECK(rc::CueOf(40.0 * kmh, 1500.0, false).gain == doctest::Approx(1.0));
+	CHECK(rc::CueOf(2.0, 1500.0, false).gain == doctest::Approx(0.3));
+	// the heavier, the lower
+	CHECK(rc::CueOf(60.0 * kmh, 1000.0, true).pitch == doctest::Approx(1.0));
+	CHECK(rc::CueOf(60.0 * kmh, 2500.0, true).pitch < 1.0);
+	CHECK(rc::CueOf(60.0 * kmh, 12500.0, true).pitch < rc::CueOf(60.0 * kmh, 2500.0, true).pitch);
+}

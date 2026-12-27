@@ -235,3 +235,107 @@ TEST_CASE("crossing_yield: how far ahead a point of the road is, along the headi
 		CHECK(ahead > 0.0);
 	}
 }
+
+namespace {
+
+// a line of two tracks 4.6 m apart seen from a car: the rooms of the rails 3.4 m wide, the first First [m] ahead of its front
+std::array<crossing_yield::Crossing, 2> doubleTrack(double const First, crossing_yield::State const &Near, crossing_yield::State const &Far) {
+	return {crossing_yield::Crossing{First, First + 3.4, Near}, crossing_yield::Crossing{First + 4.6, First + 8.0, Far}};
+}
+
+constexpr crossing_yield::State railsFree{false, false};
+constexpr crossing_yield::State trainComing{true, false};
+constexpr crossing_yield::State trainOnIt{true, true};
+constexpr double carLength{4.5};
+
+} // namespace
+
+TEST_CASE("crossing_yield: what the rail vehicles make of a crossing") {
+	std::array const onIt{crossing_yield::Train{-1.0, 10.0}};
+	CHECK(crossing_yield::StateOf(onIt).closed);
+	CHECK(crossing_yield::StateOf(onIt).occupied);
+	std::array const soon{crossing_yield::Train{300.0, 25.0}};
+	CHECK(crossing_yield::StateOf(soon).closed);
+	CHECK_FALSE(crossing_yield::StateOf(soon).occupied);
+	std::vector<crossing_yield::Train> const none;
+	CHECK_FALSE(crossing_yield::StateOf(none).closed);
+	CHECK_FALSE(crossing_yield::StateOf(none).occupied);
+}
+
+TEST_CASE("crossing_yield: a car waits before the first track of a line for a train on the second, not on the first track") {
+	// the train comes on the far track: each crossing on its own would stop the car 2.5 m short of the far rails, on the near ones
+	auto const line{doubleTrack(40.0, railsFree, trainComing)};
+	auto const stop{crossing_yield::StopBefore(line, carLength)};
+	REQUIRE(stop.has_value());
+	CHECK(stop->front == doctest::Approx(40.0));
+	CHECK_FALSE(stop->occupied);
+	// the same whichever of them is given first
+	std::array const turned{line[1], line[0]};
+	REQUIRE(crossing_yield::StopBefore(turned, carLength).has_value());
+	CHECK(crossing_yield::StopBefore(turned, carLength)->front == doctest::Approx(40.0));
+	// with a train on the far rails now it stops however near it is
+	auto const passing{crossing_yield::StopBefore(doubleTrack(0.3, railsFree, trainOnIt), carLength)};
+	REQUIRE(passing.has_value());
+	CHECK(passing->front == doctest::Approx(0.3));
+	CHECK(passing->occupied);
+	// no train: nothing to stop for
+	CHECK_FALSE(crossing_yield::StopBefore(doubleTrack(40.0, railsFree, railsFree), carLength).has_value());
+	std::vector<crossing_yield::Crossing> const none;
+	CHECK_FALSE(crossing_yield::StopBefore(none, carLength).has_value());
+}
+
+TEST_CASE("crossing_yield: two lines far enough apart for the car to wait between them are two crossings") {
+	// the second line 30 m past the first: the car goes over the open one and waits before the closed one
+	std::array const lines{crossing_yield::Crossing{20.0, 23.4, railsFree}, crossing_yield::Crossing{53.4, 56.8, trainComing}};
+	auto const stop{crossing_yield::StopBefore(lines, carLength)};
+	REQUIRE(stop.has_value());
+	CHECK(stop->front == doctest::Approx(53.4));
+	// a lorry of 28 m with its trailer can't wait there: it stops before the first
+	auto const lorry{crossing_yield::StopBefore(lines, 28.0)};
+	REQUIRE(lorry.has_value());
+	CHECK(lorry->front == doctest::Approx(20.0));
+	// the room between them just short of the length and the waiting room, and just enough
+	std::array const tight{crossing_yield::Crossing{20.0, 23.4, railsFree}, crossing_yield::Crossing{23.4 + carLength + crossing_yield::waitingRoom - 0.1, 40.0, trainComing}};
+	CHECK(crossing_yield::StopBefore(tight, carLength)->front == doctest::Approx(20.0));
+	std::array const enough{crossing_yield::Crossing{20.0, 23.4, railsFree}, crossing_yield::Crossing{23.4 + carLength + crossing_yield::waitingRoom + 0.1, 40.0, trainComing}};
+	CHECK(crossing_yield::StopBefore(enough, carLength)->front > 23.4);
+}
+
+TEST_CASE("crossing_yield: a car among the tracks clears them all, and stops only short of rails a train is on") {
+	// its front 1 m into the room of the near rails when a train is told on the far track: it goes on
+	CHECK_FALSE(crossing_yield::StopBefore(doubleTrack(-1.0, railsFree, trainComing), carLength).has_value());
+	CHECK_FALSE(crossing_yield::StopBefore(doubleTrack(-1.0, trainComing, trainComing), carLength).has_value());
+	// not into a train on the far rails now
+	auto const blocked{crossing_yield::StopBefore(doubleTrack(-1.0, railsFree, trainOnIt), carLength)};
+	REQUIRE(blocked.has_value());
+	CHECK(blocked->front == doctest::Approx(3.6));
+	CHECK(blocked->occupied);
+	// its front past the near rails, its rear still over them: among them still, it doesn't stop short of the far ones
+	CHECK_FALSE(crossing_yield::StopBefore(doubleTrack(-4.0, railsFree, trainComing), carLength).has_value());
+	// its front in the room of the far rails: on, a train on the near ones or not
+	CHECK_FALSE(crossing_yield::StopBefore(doubleTrack(-5.0, trainOnIt, trainComing), carLength).has_value());
+	// all of it past the near rails, by more than its length: only the far ones are left, and it can stop short of them
+	std::array const past{crossing_yield::Crossing{-9.0, -5.6, railsFree}, crossing_yield::Crossing{1.0, 4.4, trainComing}};
+	auto const stop{crossing_yield::StopBefore(past, carLength)};
+	REQUIRE(stop.has_value());
+	CHECK(stop->front == doctest::Approx(1.0));
+	// and past them all nothing is left
+	CHECK_FALSE(crossing_yield::StopBefore(doubleTrack(-20.0, trainComing, trainOnIt), carLength).has_value());
+}
+
+TEST_CASE("crossing_yield: a car doesn't drive onto a crossing it has no room to leave") {
+	// the far rails end 18 m ahead; behind a vehicle standing there the car needs its length and the standstill gap past them
+	auto const line{doubleTrack(10.0, railsFree, railsFree)};
+	auto const needed{18.0 + carLength + car_following::standstillGap};
+	auto const queue{crossing_yield::StopBefore(line, carLength, needed - 0.5)};
+	REQUIRE(queue.has_value());
+	CHECK(queue->front == doctest::Approx(10.0));
+	CHECK_FALSE(queue->occupied);
+	CHECK_FALSE(crossing_yield::StopBefore(line, carLength, needed + 0.5).has_value());
+	CHECK_FALSE(crossing_yield::StopBefore(line, carLength, crossing_yield::freeWay).has_value());
+	// once among the tracks it goes on up to the one standing ahead: the following of the vehicle ahead stops it
+	CHECK_FALSE(crossing_yield::StopBefore(doubleTrack(-1.0, railsFree, railsFree), carLength, 8.0).has_value());
+	// the stop is one the car comes to as to that of a closed crossing
+	auto const end{approach_for(50.0, queue->front + 50.0, 30.0)};
+	CHECK_FALSE(end.wentOn);
+}
