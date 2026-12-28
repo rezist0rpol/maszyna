@@ -353,7 +353,8 @@ existing data.
   their masses (before, the legacy rule weighed by the masses derailed one or both). Before, road vehicles and trains
   went through each other. Notices: a train running through a crossing that a car stands on, or through road traffic
   crossing late. With `monitor` the log tells of the contacts (`road collision monitor: <train> would hit <car> at N
-  km/h`) and nothing acts; `crashdamage no` and the debug mode leave only the log lines too. At the start the log says
+  km/h`) and nothing acts; `crashdamage no` leaves only the log lines too, and so does the debug mode with
+  `physics.collisions.road.debugmode no` (below). At the start the log says
   how many crossings the zones were made for (`road collisions: the crossing zones of ...`). Needs: nothing;
   `physics.collisions.road no` or `physics.collisions old` bring back the earlier behaviour.
 - **Cars of the AI wait short of a level crossing while a train is on it or comes** (#964, `physics.collisions.road.yield`,
@@ -423,6 +424,14 @@ existing data.
     and lorries stay careful: a bus going into the side of an empty wagon put it off the rails. On quarkmce with 42 road
     vehicles, in 2 h 55 min: 12 and 5 cars wrecked with a share of 20 (two runs), 39 and 39 with 100, no rail vehicle off
     the rails in any; none wrecked with 0, as before. Needs: `physics.collisions.road.yield yes`, the default.
+  - **they act in the debug mode too** (`physics.collisions.road.debugmode`, default `yes`): with the debug mode on, the
+    cars are wrecked, the hits heard and the wrecks taken off the roads and brought back as without it. Before, the debug
+    mode left only the log lines (`road collision: <train> hit <car> at N km/h`, then `<car> and <train> no longer in
+    contact, overlapped by up to N m`) and the train went through the car: in a run driven with the debug mode on from its
+    eighth minute, the first car hit was wrecked and the nine hit after it were not, one of them by the train of the user
+    at 119 km/h. A rail vehicle still doesn't leave the rails for a road vehicle in the debug mode, as it doesn't for
+    anything else there; its end is crushed as without it. Notices: who drives with the debug mode on gets the collisions
+    at the level crossings. Needs: nothing; `physics.collisions.road.debugmode no` brings back the earlier behaviour.
 - **A switch run through from its frog end is told and kept** (#587): `switch <name> run through by <vehicle> at
   <v> km/h` in the log with any `physics.derailment`, the switch keeps it for the rest of the run (and in snapshots),
   and a scenery that declares the memory cell and event `__simulation.runthrough` is told. With `physics.derailment new`

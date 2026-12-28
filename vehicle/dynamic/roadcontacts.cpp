@@ -64,6 +64,13 @@ bool roadVehicle(TDynamicObject const &vehicle)
 	return (vehicle.physics->CategoryFlag & 1) == 0;
 }
 
+// the debug mode with physics.collisions.road.debugmode no: the hits are only told there, as before. by default they act in it
+// too: nothing leaves the rails in the debug mode, and a car wrecked on a level crossing is no vehicle leaving the rails
+bool leftToTheLog()
+{
+	return DebugModeFlag && false == Global.collisionsRoadDebugMode;
+}
+
 // the two near enough to touch: their bounding circles meet
 bool withinReach(TDynamicObject const &first, TDynamicObject const &second)
 {
@@ -165,7 +172,8 @@ void damageRailVehicle(physics::Vehicle &physics, roadcontact::Share const &shar
 		physics.CrushEnd(share.side == roadcontact::Side::front ? VehicleEnd::front : VehicleEnd::rear, share.crush, why);
 	}
 	auto const mass{physics.TotalMass() - physics.Mred()};
-	if (mass <= 0.0 || physics.DamageFlag.HasAll(VehicleDamage::derailed))
+	// in the debug mode no rail vehicle leaves the rails, for a road vehicle as for another one at its flank (climb_off())
+	if (mass <= 0.0 || physics.DamageFlag.HasAll(VehicleDamage::derailed) || DebugModeFlag)
 	{
 		return;
 	}
@@ -437,8 +445,9 @@ void vehicle_table::roadContact(TDynamicObject &first, TDynamicObject &second, b
 	auto &meeting{meetingFound->second};
 	meeting.seen = true;
 	meeting.depth = std::max(meeting.depth, found->depth);
-	// with no damage of the crashes (crashdamage no, the debug mode) the hits are only told, the vehicles go through each other
-	if (false == acting || closing < roadcontact::closingFloor || false == Global.crash_damage || DebugModeFlag)
+	// with no damage of the crashes (crashdamage no; the debug mode with physics.collisions.road.debugmode no) the hits are only
+	// told, the vehicles go through each other
+	if (false == acting || closing < roadcontact::closingFloor || false == Global.crash_damage || leftToTheLog())
 	{
 		return;
 	}
@@ -456,13 +465,13 @@ void vehicle_table::roadContact(TDynamicObject &first, TDynamicObject &second, b
 
 bool vehicle_dynamic::RoadWreckMeets(TDynamicObject const &other)
 {
-	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == DebugModeFlag};
+	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == leftToTheLog()};
 	return acting && roadVehicle(other) && onItsTrack(other);
 }
 
 bool vehicle_dynamic::WreckMeetsRail(TDynamicObject const &loose, TDynamicObject const &other)
 {
-	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == DebugModeFlag};
+	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == leftToTheLog()};
 	return acting && roadVehicle(loose) && loose.physics->RoadWreck() && false == roadVehicle(other) && onItsTrack(other);
 }
 
@@ -552,7 +561,7 @@ RoadCrashes &vehicle_table::roadCrashState()
 
 void vehicle_table::clearRoadWrecks(double const deltaTime)
 {
-	if (false == Global.collisionsRoadClearWrecks || false == Global.crash_damage || DebugModeFlag)
+	if (false == Global.collisionsRoadClearWrecks || false == Global.crash_damage || leftToTheLog())
 	{
 		return;
 	}

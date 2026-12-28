@@ -628,6 +628,10 @@ struct global_settings {
 	// to where the scenery put the vehicle, no sooner than this after it was taken, once nothing stands there and nobody is near
 	// (vehicle_table::returnRoadWrecks()). 0: it stays away for the rest of the run, as before
 	double collisionsRoadReturnWrecks = 0.0;
+	// physics.collisions.road.debugmode: the road collisions act in the debug mode too: the cars are wrecked, the hits heard and
+	// the wrecks taken off the roads there as without it; a rail vehicle doesn't leave the rails for one there, as for nothing
+	// in the debug mode. no: in the debug mode the hits are only told in the log and the vehicles go through each other, as before
+	bool collisionsRoadDebugMode = true;
 	// the buffer stops at the free ends of rail tracks (physics.bufferstops in eu07.ini, physics/bufferstop.h), with
 	// physics.collisions new: marked, the ends the scenery marks with the attribute bufferstop1 / bufferstop2 of the
 	// track; auto, those and the ends with a model of a stop placed at them; off, none. any other end keeps the
