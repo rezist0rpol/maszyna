@@ -164,6 +164,7 @@ first_steps 0
 terrain_offer 0
 terrain_buried_ask 0
 track_tools_all 1
+turn_step 7.5
 terrain_while_laying 0
 catenary_view all
 nmt_shallower 0.3
@@ -186,6 +187,7 @@ nmt_follow 0
 nmt_area 1
 top_ballast 1
 top_tracks 7
+context_card 1
 top_rails a1b2c3
 laying_heights level
 camera_speed 99
@@ -237,6 +239,7 @@ TEST_CASE("editor settings: every key read and written back")
 	CHECK(sheets.folder == "D:/sheets of mine");
 	CHECK(sheets.correction == doctest::Approx(-0.15));
 	CHECK(settings.catenary_file("my line.scn") == "wires of mine.scm");
+	CHECK(settings.context_card());
 	REQUIRE(settings.save());
 	auto const written{folder.read("eu07_editor.ini")};
 	INFO(written);
@@ -260,6 +263,7 @@ first_steps 0
 terrain_offer 0
 terrain_buried_ask 0
 track_tools_all 1
+turn_step 7.5
 catenary_view all
 nmt_shallower 0.3
 terrain_brush_2 14.5;3
@@ -270,6 +274,7 @@ nmt_shape 0
 nmt_follow 0
 nmt_area 1
 top_tracks 2
+context_card 1
 top_rails a1b2c3
 laying_heights level
 wms_layer 1;0.5;http://wms.test/a%3Bb;one,two;A%20title%25;No%252
@@ -287,6 +292,24 @@ catenary_file@my_line.scn wires|of|mine.scm
 	REQUIRE(again.load());
 	REQUIRE(again.save());
 	CHECK(folder.read("eu07_editor.ini") == written);
+}
+
+TEST_CASE("editor settings: the step of the turn is 5 degrees unless set, from 0 to 180")
+{
+	config_folder const folder;
+	editorSettings settings;
+	CHECK(settings.turn_step() == doctest::Approx(5.0));
+	auto const read = [&folder](char const *Text) {
+		folder.write("eu07_editor.ini", Text);
+		editorSettings fresh;
+		REQUIRE(fresh.load());
+		return fresh.turn_step();
+	};
+	CHECK(read("turn_step 22.5\n") == doctest::Approx(22.5));
+	CHECK(read("turn_step 0\n") == doctest::Approx(0.0));
+	CHECK(read("turn_step -15\n") == doctest::Approx(0.0));
+	CHECK(read("turn_step 400\n") == doctest::Approx(180.0));
+	CHECK(read("turn_step none\n") == doctest::Approx(5.0));
 }
 
 TEST_CASE("switch design: the catalogue is whole")

@@ -3,6 +3,7 @@
 
 #include "vehicle/carfollowing.h"
 #include "vehicle/crossingyield.h"
+#include "vehicle/dynamic/roadzones.h"
 
 #include <algorithm>
 #include <array>
@@ -772,4 +773,34 @@ TEST_CASE("crossing_yield: a car driven onto the rails comes to stand on them, a
 			CHECK(end.took <= crossing_yield::PullOutTime(place) + 1.0);
 		}
 	}
+}
+
+TEST_CASE("what was found at a level crossing holds for a second, also put back from a simulation snapshot")
+{
+	// the train closes the crossing at 316 s; a driver looks every half a second
+	auto const look{[](CrossingLook const &Look, double const Now) {
+		if (auto const recent{Look.Recent(Now, CrossingLook::recheck, CrossingLook::recheckClosed)}; recent.has_value())
+			return recent->closed;
+		auto const closed{Now >= 316.0};
+		Look.Store(Now, crossing_yield::State{closed, false});
+		return closed;
+	}};
+	CrossingLook ongoing;
+	for (auto step{0}; step <= 30; ++step)
+		look(ongoing, 299.75 + 0.5 * step);
+	REQUIRE(ongoing.CheckedAt() == doctest::Approx(314.75));
+	CrossingLook loaded;
+	loaded.Store(ongoing.CheckedAt(), crossing_yield::State{false, false});
+	CrossingLook anew;
+	auto apart{0};
+	for (auto step{0}; step < 10; ++step) {
+		auto const now{315.25 + 0.5 * step};
+		CAPTURE(now);
+		auto const found{look(ongoing, now)};
+		CHECK(look(loaded, now) == found);
+		if (look(anew, now) != found)
+			++apart;
+	}
+	// without it the closing is seen at another moment
+	CHECK(apart == 1);
 }

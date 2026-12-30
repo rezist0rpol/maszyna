@@ -31,6 +31,10 @@ class path_table;
 class CrossingLook
 {
 public:
+	// [s] of the simulation between two looks at the same crossing: a train at 160 km/h comes 44 m nearer meanwhile
+	static constexpr double recheck{1.0};
+	// [s] and between two looks at one a rail vehicle keeps closed: whether a train is on the rails now is told to a car that near
+	static constexpr double recheckClosed{0.2};
 	CrossingLook() = default;
 	// a copy of a crossing is looked at anew
 	CrossingLook(CrossingLook const &) {}
@@ -53,6 +57,17 @@ public:
 			return result;
 		}
 		return std::nullopt;
+	}
+	// when that was, and what was found then, as it was found (Recent() brings the train nearer): for a simulation snapshot
+	double CheckedAt() const
+	{
+		std::scoped_lock const guard{lock};
+		return checkedAt;
+	}
+	crossing_yield::State Stored() const
+	{
+		std::scoped_lock const guard{lock};
+		return state;
 	}
 	void Store(double const Now, crossing_yield::State const &State) const
 	{
@@ -117,6 +132,8 @@ public:
 	// the level crossings the road track goes over, none for one that goes over no rails. only a road track of one way has them:
 	// the ways of a crossroads track at a crossing aren't told apart
 	std::vector<LevelCrossing const *> const *CrossingsOf(TTrack const *road) const;
+	// all of them, in the order they were found in
+	std::deque<LevelCrossing> const &LevelCrossings() const { return crossings; }
 
 private:
 	std::unordered_map<TTrack const *, std::vector<TTrack const *>> byTrack;

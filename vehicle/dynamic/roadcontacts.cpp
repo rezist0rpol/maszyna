@@ -14,7 +14,7 @@ http://mozilla.org/MPL/2.0/.
 #include "vehicle/DynObj.h"
 #include "physics/vehicle.h"
 #include "simulation/simulation.h"
-#include "utilities/Globals.h"
+#include "utilities/globalsimulation.h"
 #include "utilities/Logs.h"
 #include "utilities/Timer.h"
 #include "vehicle/dynamic/internal.h"
@@ -318,35 +318,37 @@ bool freeToReturn(TDynamicObject const &wreck, Vehicles const &vehicles)
 
 } // namespace
 
-void vehicle_table::updateRoadContacts(double const deltaTime)
+void vehicle_table::makeRoadZones()
 {
-	// physics.collisions new: the contacts act; monitor: the log tells of them, the vehicles go through each other as before
-	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad};
-	if (auto const watching{Global.collisions == global_settings::collision_model::monitor && Global.collisionsRoad}; (false == acting && false == watching) || deltaTime <= 0.0)
-	{
-		return;
-	}
-	if (acting)
-	{
-		// the slams which follow a crash, and the wrecks lying about
-		roadCrashState().Update(Timer::GetTime());
-		clearRoadWrecks(deltaTime);
-	}
 	if (roadZones == nullptr)
 	{
 		roadZones = std::make_shared<RoadZones>();
 	}
 	if (false == roadZones->BuiltFor(simulation::Paths))
 	{
-		if (acting)
-		{
-			roadCrashState().LoadSounds();
-		}
 		auto const started{off_track_clock::now()};
 		roadZones->Build(simulation::Paths, Global.collisionsRoadJunctions);
 		WriteLog(std::format("road collisions: the crossing zones of {} level crossings and {} crossings of roads, over {} tracks, made in {:.0f} ms", roadZones->RailCrossings(),
 		                     roadZones->RoadCrossings(), roadZones->TrackCount(), vehicle_dynamic::seconds_since(started) * 1000.0));
 	}
+}
+
+void vehicle_table::updateRoadContacts(double const deltaTime)
+{
+	// physics.collisions new: the contacts act; monitor: the log tells of them, the vehicles go through each other as before
+	auto const acting{Global.collisions == GlobalSimulation::collision_model::physical && Global.collisionsRoad};
+	if (auto const watching{Global.collisions == GlobalSimulation::collision_model::monitor && Global.collisionsRoad}; (false == acting && false == watching) || deltaTime <= 0.0)
+	{
+		return;
+	}
+	if (acting)
+	{
+		// the sounds of the hits (once), the slams which follow a crash, and the wrecks lying about
+		roadCrashState().LoadSounds();
+		roadCrashState().Update(Timer::GetTime());
+		clearRoadWrecks(deltaTime);
+	}
+	makeRoadZones();
 	if (roadZones->TrackCount() == 0)
 	{
 		return;
@@ -465,13 +467,13 @@ void vehicle_table::roadContact(TDynamicObject &first, TDynamicObject &second, b
 
 bool vehicle_dynamic::RoadWreckMeets(TDynamicObject const &other)
 {
-	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == leftToTheLog()};
+	auto const acting{Global.collisions == GlobalSimulation::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == leftToTheLog()};
 	return acting && roadVehicle(other) && onItsTrack(other);
 }
 
 bool vehicle_dynamic::WreckMeetsRail(TDynamicObject const &loose, TDynamicObject const &other)
 {
-	auto const acting{Global.collisions == global_settings::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == leftToTheLog()};
+	auto const acting{Global.collisions == GlobalSimulation::collision_model::physical && Global.collisionsRoad && Global.crash_damage && false == leftToTheLog()};
 	return acting && roadVehicle(loose) && loose.physics->RoadWreck() && false == roadVehicle(other) && onItsTrack(other);
 }
 
@@ -640,14 +642,10 @@ RoadZones const *vehicle_table::CrossingZones() const
 
 crossing_yield::State vehicle_table::CrossingState(LevelCrossing const &crossing) const
 {
-	// [s] of the simulation between two looks at the same crossing: a train at 160 km/h comes 44 m nearer meanwhile
-	constexpr double recheck{1.0};
-	// [s] and between two looks at one a rail vehicle keeps closed: whether a train is on the rails now is told to a car that near
-	constexpr double recheckClosed{0.2};
 	// no more tracks along the rails to each side than this, for the tracks of a few metres of some sceneries
 	constexpr int mostTracks{200};
 	auto const now{Timer::GetTime()};
-	if (auto const recent{crossing.look.Recent(now, recheck, recheckClosed)}; recent.has_value())
+	if (auto const recent{crossing.look.Recent(now, CrossingLook::recheck, CrossingLook::recheckClosed)}; recent.has_value())
 	{
 		return *recent;
 	}
@@ -685,4 +683,44 @@ crossing_yield::State vehicle_table::CrossingState(LevelCrossing const &crossing
 	auto const state{crossing_yield::StateOf(trains)};
 	crossing.look.Store(now, state);
 	return state;
+}
+
+std::vector<vehicle_table::CrossingFinding> vehicle_table::CrossingFindings() const
+{
+	std::vector<CrossingFinding> findings;
+	if (roadZones == nullptr)
+	{
+		return findings;
+	}
+	auto const now{Timer::GetTime()};
+	for (auto const &crossing : roadZones->LevelCrossings())
+	{
+		if (crossing.look.Recent(now, CrossingLook::recheck, CrossingLook::recheckClosed).has_value())
+		{
+			auto const state{crossing.look.Stored()};
+			findings.emplace_back(crossing.point, crossing.look.CheckedAt(), state.closed, state.occupied, state.arrives, state.train);
+		}
+	}
+	return findings;
+}
+
+bool vehicle_table::RestoreCrossingFinding(CrossingFinding const &finding)
+{
+	if (Global.collisions != GlobalSimulation::collision_model::physical || false == Global.collisionsRoad)
+	{
+		return true; // no driver looks at a crossing
+	}
+	// made at the first update otherwise, after the snapshot is put back
+	makeRoadZones();
+	auto found{false};
+	for (auto const &crossing : roadZones->LevelCrossings())
+	{
+		// where two roads cross the rails at one point, both have the same trains
+		if (glm::distance(crossing.point, finding.point) < 0.01)
+		{
+			crossing.look.Store(finding.checkedAt, crossing_yield::State{finding.closed, finding.occupied, finding.arrives, finding.train});
+			found = true;
+		}
+	}
+	return found;
 }
