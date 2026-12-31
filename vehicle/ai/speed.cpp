@@ -334,6 +334,7 @@ TController::adjust_desired_speed_for_obstacles() {
     closedCrossing.reset();
     auto const pulledout { crossingWay.pullsOut };
     auto const heedless { crossingWay.heedless };
+    auto const before { crossingWay };
     crossingWay = {};
     if( is_car() ) {
         auto const from { ai_lookahead::Of( pVehicles, occupied->V(), iDirection, *pVehicle ) };
@@ -343,7 +344,7 @@ TController::adjust_desired_speed_for_obstacles() {
             queue ? Obstacle.distance : crossing_yield::freeWay,
             VelNext == 0.0 ? ActualProximityDist : crossing_yield::freeWay };
         // a careless driver (physics.collisions.road.careless) stops with the nose of the car in the way of a train which
-        // comes, or sets off right before it
+        // comes, stalls on the rails long before it, or drives over before it
         crossing_yield::Driver const who { careless_share(), pVehicle->variant_seed(), vel, pulledout };
         crossingWay = from.vehicle->FindCrossingWay( from.coupler, crossingLookRange, length, ahead, who );
         closedCrossing = crossingWay.stop;
@@ -354,11 +355,33 @@ TController::adjust_desired_speed_for_obstacles() {
         // at one
         ReactionTime = std::min( ReactionTime, 0.1 );
         if( false == heedless ) {
+            auto const does {
+                crossingWay.manner == crossing_yield::Manner::noseIn ? std::string { "stops with the nose of the car on the rails" } :
+                crossingWay.manner == crossing_yield::Manner::stalls ? std::format( "drives onto the rails {:.0f} s before it, to stand there", crossingWay.arrives ) :
+                crossingWay.pace > 0.0 ? std::format( "drives over, to be on the rails {:.1f} s before it", crossingWay.margin ) :
+                std::format( "doesn't brake for the crossing, to be on the rails {:.1f} s before it", crossingWay.margin ) };
             WriteLog( std::format(
                 "road collisions: the driver of {} is careless of the train which comes, and {}",
                 pVehicle->name(),
-                crossingWay.pullsOut ? "sets off before it" : "stops with the nose of the car on the rails" ) );
+                does ) );
         }
+        // one driven over from its waiting place goes at a crawl meanwhile, as around the barriers
+        if( crossingWay.pace > 0.0 ) {
+            VelDesired = min_speed( VelDesired, crossingWay.pace );
+        }
+    }
+    else if( before.pullsOut && before.heedless ) {
+        // what came of it, if the car is still one: with the train still some way off it got over, or the train doesn't
+        // come any more; with the train there it is run into now, stops short of it, or brakes where it is among the rails
+        // (how far the train was isn't kept in a snapshot: not told at the first look after one is put back)
+        WriteLog( std::format(
+            "road collisions: the driver of {} is careless no more, at {:.0f} km/h{}{}",
+            pVehicle->name(),
+            vel,
+            before.arrives < crossing_yield::never ? std::format( ", with the train {:.1f} s from the crossing", before.arrives ) : std::string {},
+            false == closedCrossing.has_value() ? "" :
+            closedCrossing->front < 0.0 ? ", and stops where it is" :
+            ", and stops short of it" ) );
     }
     // it stops short of them as short of a vehicle standing there, unless it is too near to; short of rails a rail vehicle is on
     // now however near it is. the same at the signs and the lights of a junction. each of the two by itself: a car too near to

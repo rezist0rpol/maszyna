@@ -237,6 +237,10 @@ void TController::putCommandTimetable( std::string &newCommand, double const new
     // CheckVehicles(); //sprawdzenie składu, AI zapali światła
     TableClear(); // wyczyszczenie tabelki prędkości, bo na nowo trzeba określić kierunek i
     // sprawdzić przystanki
+    // nor is a car put on the road anew (a wreck come back whole, one of a spawn point) in the middle of what its driver did
+    // at a level crossing before
+    closedCrossing.reset();
+    crossingWay = {};
     OrdersInit(fabs(newValue1)); // ustalenie tabelki komend wg rozkładu oraz prędkości początkowej
     // if (NewValue1!=0.0) if (!AIControllFlag) DirectionForward(NewValue1>0.0); //ustawienie
     // nawrotnika użytkownikowi (propaguje się do członów)

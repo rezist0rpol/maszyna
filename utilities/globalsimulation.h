@@ -139,8 +139,8 @@ struct GlobalSimulation : GlobalSession {
 	bool collisionsRoadClearWrecks = true;
 	// physics.collisions.road.careless: [%] with the road vehicles waiting at the level crossings (physics.collisions.road.yield),
 	// how many of the drivers of the cars and vans there are careless of a train which comes: one stops with the nose of the car in
-	// the way of the train, another sets off right before it, whatever the signals of the road tell them (crossing_yield::Manner).
-	// 0: none, as before
+	// the way of the train, one stalls on the rails, one drives over before it, whatever the signals of the road tell them
+	// (crossing_yield::Manner). 0: none, as before
 	double collisionsRoadCareless = 0.0;
 	// physics.collisions.road.returnwrecks: [s] a wreck taken off the road (physics.collisions.road.clearwrecks) comes back whole
 	// to where the scenery put the vehicle, no sooner than this after it was taken, once nothing stands there and nobody is near

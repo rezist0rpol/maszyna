@@ -191,7 +191,7 @@ empty value. A **level** is `no`, `low`, `medium` or `high`, or a number 0 to 3;
 | `physics.collisions.road.junctions` | yes/no | no | – | Cars meet one another at the junctions |
 | `physics.collisions.road.yield` | yes/no | yes | – | Cars of the AI stop before a crossing with a train on it or coming |
 | `physics.collisions.road.clearwrecks` | yes/no | yes | – | A car wrecked at a crossing is taken off the road once it lies still with nobody within 750 m |
-| `physics.collisions.road.careless` | number | 0 | – | Per cent of the drivers of the cars and vans of the AI who are careless of a train which comes to a crossing; 0–100 |
+| `physics.collisions.road.careless` | number | 0 | – | Per cent of the drivers of the cars and vans of the AI who are careless of a train which comes to a crossing: they stop too late, stall on the rails or drive over before it; 0–100 |
 | `physics.collisions.road.returnwrecks` | number | 0 | – | Seconds after which a wreck taken off the road comes back where the scenery put it; 0: it stays away |
 | `physics.collisions.road.debugmode` | yes/no | yes | – | The road collisions act in the debug mode too; `no`: there they are only told in the log |
 | `physics.bufferstops` | word | marked | – | `marked`: at the ends marked in the scenery; `auto`: also where a model of a stop stands; `off` or `no`: none. Any other word: `marked` |

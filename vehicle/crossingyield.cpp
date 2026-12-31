@@ -110,16 +110,50 @@ Manner MannerOf(double const Share, std::uint32_t const Car, std::uint32_t const
 	if (unitOf(stirred(Car, Train, 0x51ed270bu)) * 100.0 >= Share) {
 		return Manner::careful;
 	}
-	return (stirred(Car, Train, 0x2545f491u) & 0x10000u) != 0 ? Manner::noseIn : Manner::pullsOut;
+	auto const which{unitOf(stirred(Car, Train, 0x2545f491u))};
+	if (which < noseInShare) {
+		return Manner::noseIn;
+	}
+	return which < noseInShare + stallsShare ? Manner::stalls : Manner::crosses;
 }
 
 double Fraction(std::uint32_t const Car, std::uint32_t const Train) {
 	return unitOf(stirred(Car, Train, 0x7f4a7c15u));
 }
 
+double Chance(std::uint32_t const Car, std::uint32_t const Train) {
+	return unitOf(stirred(Car, Train, 0x3c6ef372u));
+}
+
 double PullOutTime(double const Distance) {
 	// speeding up over a part of the way, braking over the rest of it
 	return pullOutReaction + std::sqrt(2.0 * std::max(Distance, 0.0) * (1.0 / pullOutAcceleration + 1.0 / pullOutBraking));
+}
+
+double CrossTimeLeft(double const Distance, double const Speed) {
+	// speeding up to its pace, and on at it; one faster than that as it goes
+	auto const pace{crossPaceGone / 3.6};
+	auto const way{std::max(Distance, 0.0)};
+	auto const speed{std::max(Speed, 0.0) / 3.6};
+	if (speed >= pace) {
+		return way / speed;
+	}
+	auto const speedingUp{0.5 * (pace * pace - speed * speed) / crossAcceleration};
+	if (way <= speedingUp) {
+		return (std::sqrt(speed * speed + 2.0 * crossAcceleration * way) - speed) / crossAcceleration;
+	}
+	return (pace - speed) / crossAcceleration + (way - speedingUp) / pace;
+}
+
+double CrossTime(double const Distance) {
+	return crossReaction + CrossTimeLeft(Distance, 0.0);
+}
+
+double CrossMargin(double const Chance) {
+	if (Chance < crossEarlyShare) {
+		return std::lerp(crossEarlyLeast, crossEarlyMost, Chance / crossEarlyShare);
+	}
+	return std::lerp(-crossLate, crossAhead, (Chance - crossEarlyShare) / (1.0 - crossEarlyShare));
 }
 
 namespace {
@@ -168,6 +202,9 @@ double axisOf(std::span<Crossing const> const Crossings, Crossing const &Of) {
 	return 0.5 * (begins + ends);
 }
 
+// [km/h] a car going this much faster than crossPace never set off from its waiting place: it is one which didn't brake
+constexpr double paceSlack{5.0};
+
 // what a careless driver does before the crossings, which are one to the car and in the order it comes to them; none: as the
 // careful do
 std::optional<Way> carelessAt(std::span<Crossing const> const Crossings, Car const &car, Driver const &Who) {
@@ -176,7 +213,20 @@ std::optional<Way> carelessAt(std::span<Crossing const> const Crossings, Car con
 	}
 	// before a train which comes, not into one which is there
 	auto const closed{[](Crossing const &crossing) { return crossing.rails.closed; }};
-	if (std::ranges::none_of(Crossings, closed) || std::ranges::any_of(Crossings, [](Crossing const &crossing) { return crossing.rails.occupied; })) {
+	if (std::ranges::none_of(Crossings, closed)) {
+		return std::nullopt;
+	}
+	if (std::ranges::any_of(Crossings, [](Crossing const &crossing) { return crossing.rails.occupied; })) {
+		// by the rules of the careful a car among the rails drives on, to clear them: so did one caught there on its way to
+		// stop with its nose in the way of the train, and one which slid in as it braked for the train, into the side of the
+		// train. where drivers are careless, a car going no faster than at a crawl whose front is in the room of rails a rail
+		// vehicle is on stays where it is, however near; one past that room drives on
+		auto const inRoom{std::ranges::find_if(Crossings, [](Crossing const &crossing) { return crossing.rails.occupied && crossing.entry < 0.0 && crossing.exit >= 0.0; })};
+		if (inRoom != Crossings.end() && Who.speed <= crossPace + paceSlack) {
+			Way stays;
+			stays.stop = Stop{inRoom->entry, true};
+			return stays;
+		}
 		return std::nullopt;
 	}
 	// the rails the first train comes on
@@ -198,6 +248,8 @@ std::optional<Way> carelessAt(std::span<Crossing const> const Crossings, Car con
 	}
 	Way result;
 	result.heedless = true;
+	result.manner = manner;
+	result.arrives = coming->rails.arrives;
 	result.signalsFrom = first.entry - signalReach;
 	result.signalsTo = last + signalReach;
 	auto const axis{axisOf(Crossings, *coming)};
@@ -209,32 +261,84 @@ std::optional<Way> carelessAt(std::span<Crossing const> const Crossings, Car con
 		if (front < -creep || front > noseReach) {
 			return std::nullopt;
 		}
+		// one which stands short of the rails as the others do (it waited for another train, or behind a car) moves up to the
+		// place only long before the train, to stand there as it comes: not at it
+		if (first.entry >= 0.0 && Who.speed < standstill && coming->rails.arrives < noseLeast) {
+			return std::nullopt;
+		}
 		result.stop = Stop{std::max(front, 0.0) + stopShort, true};
 		return result;
 	}
-	// the middle of the car that far from the axis of those rails, short of it for one half of the cars and past it for the other
-	auto const aside{fraction < 0.5 ? -std::lerp(pullOutNear, pullOutFar, 2.0 * fraction) : std::lerp(pullOutNear, pullOutFar, 2.0 * fraction - 1.0)};
-	auto const front{axis + 0.5 * car.length + aside};
-	if (front < -creep) {
-		return std::nullopt;
-	}
 	auto const waiting{first.entry < waitingReach};
-	// from standing at its waiting place, in time to be there as the train gets there; on its way since, and standing there
-	auto setsOff{Who.pulledOut && waiting};
-	if (false == setsOff && first.entry >= 0.0 && waiting && Who.speed < standstill) {
-		auto const before{PullOutTime(front)};
-		setsOff = coming->rails.arrives <= before && coming->rails.arrives >= before - pullOutWindow;
+	// it stands at its waiting place
+	auto const stands{first.entry >= 0.0 && waiting && Who.speed < standstill};
+	auto const chance{Chance(Who.car, coming->rails.train)};
+	if (manner == Manner::stalls) {
+		// the middle of the car that far from the axis of those rails, short of it for one half of the cars and past it for the
+		// other
+		auto const aside{fraction < 0.5 ? -std::lerp(pullOutNear, pullOutFar, 2.0 * fraction) : std::lerp(pullOutNear, pullOutFar, 2.0 * fraction - 1.0)};
+		auto const front{axis + 0.5 * car.length + aside};
+		if (front < -creep) {
+			return std::nullopt;
+		}
+		// from standing at its waiting place, long before the train, with the time left to be seen standing on the rails; on
+		// its way since, and standing there
+		auto setsOff{Who.pulledOut && waiting};
+		if (false == setsOff && stands) {
+			setsOff = coming->rails.arrives <= std::lerp(stallLeast, stallMost, chance) && coming->rails.arrives >= PullOutTime(front) + stallAhead;
+		}
+		if (false == setsOff) {
+			return std::nullopt;
+		}
+		result.pullsOut = true;
+		// it goes as it likes till it has to brake to stand there
+		auto const room{std::max(front, 0.0)};
+		auto const speed{std::max(Who.speed, 0.0) / 3.6};
+		if (room <= speed * speed / (2.0 * pullOutBraking) + speed * pullOutReaction + creep) {
+			result.stop = Stop{room + stopShort, true};
+		}
+		return result;
 	}
-	if (false == setsOff) {
+	// over before the train without stopping. [m] what its front has to go for its middle to be over the axis of those rails
+	auto const over{axis + 0.5 * car.length};
+	// coming up to the crossing at speed, near enough to tell
+	auto const runs{first.entry >= 0.0 && Who.speed >= runLeast && over <= runReach};
+	// on its way since it set off, or since it didn't brake
+	auto goes{Who.pulledOut && (waiting || runs)};
+	if (goes && Who.speed <= crossPace + paceSlack && (axis > trainHalfWidth || Who.speed < standstill)) {
+		// one which set off from its waiting place and is still short of the way of the train, or stands again, goes on while
+		// that takes it over no later than crossLate after the train gets there. one which got going slower than that, or before
+		// a train which sped up, stops however near it is, as before a train which is on the rails, and stays out of its side
+		result.margin = coming->rails.arrives - CrossTimeLeft(over, Who.speed);
+		if (result.margin < -crossLate) {
+			Way stays;
+			stays.stop = Stop{first.entry, true};
+			stays.pullsOut = true;
+			stays.manner = manner;
+			stays.arrives = coming->rails.arrives;
+			stays.margin = result.margin;
+			return stays;
+		}
+	}
+	if (false == goes && stands) {
+		// from standing at its waiting place, to be over as the train gets there: a little before it or a little after. setting
+		// off now it would be over that long before the train
+		result.margin = coming->rails.arrives - CrossTime(over);
+		// at its time, or later if it stood there only then; not so late as to go into the side of the train
+		auto const meant{CrossMargin(chance)};
+		goes = result.margin <= meant && result.margin >= std::max(meant - pullOutWindow, -crossLate);
+	}
+	if (false == goes && runs) {
+		// as it goes it would be over that long before the train
+		result.margin = coming->rails.arrives - over / (Who.speed / 3.6);
+		goes = result.margin >= -runLate && result.margin <= runAhead;
+	}
+	if (false == goes) {
 		return std::nullopt;
 	}
 	result.pullsOut = true;
-	// it goes as it likes till it has to brake to stand there
-	auto const room{std::max(front, 0.0)};
-	auto const speed{std::max(Who.speed, 0.0) / 3.6};
-	if (room <= speed * speed / (2.0 * pullOutBraking) + speed * pullOutReaction + creep) {
-		result.stop = Stop{room + stopShort, true};
-	}
+	// one which set off from its waiting place goes over at a crawl; one which never stopped as fast as it likes
+	result.pace = Who.speed <= crossPace + paceSlack ? crossPace : 0.0;
 	return result;
 }
 

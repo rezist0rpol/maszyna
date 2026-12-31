@@ -909,16 +909,30 @@ existing data.
     off before the snapshot was made stays away after it is put back. Needs: nothing.
   - **careless drivers** (`physics.collisions.road.careless <percent>`, new, off by default, `0`): that share of the
     drivers of the cars and vans of the AI (400 kg to 3.5 t, on their own) is careless of a train which comes to a level
-    crossing, each before some trains and not before others. Some stop too late: once within 60 m of the place, such a car
-    comes to stand with its front from 0.8 m short of the axis of the rails the train comes on to 0.5 m past it. The others
-    wait as the rest do, set off 4 to 5 s before the train gets there and stand with the middle of the car 0.6 to 1.6 m
-    from that axis by then. Neither does it with a rail vehicle on the crossing already, nor behind a vehicle standing past
-    it; the signals of the road at the crossing which tell them to stop read as clear to them meanwhile (`road collisions:
-    the driver of <vehicle> is careless of the train which comes`). Who is careless before which train follows from the
-    names of the two and the seed of the run, no draw is made for it, and a snapshot keeps what the driver is doing. Buses
-    and lorries stay careful: a bus going into the side of an empty wagon put it off the rails. On quarkmce with 42 road
-    vehicles, in 2 h 55 min: 12 and 5 cars wrecked with a share of 20 (two runs), 39 and 39 with 100, no rail vehicle off
-    the rails in any; none wrecked with 0, as before. Needs: `physics.collisions.road.yield yes`, the default.
+    crossing, each before some trains and not before others, in one of three ways, as things go wrong at a crossing; none
+    of them drives at the train. Three in ten stop too late: once within 60 m of the place, such a car comes to stand with
+    its front from 0.8 m short of the axis of the rails the train comes on to 0.5 m past it (one which stands short of the
+    rails already moves up only with the train 8 s away or more). Three in ten stall on the crossing: the car waits as the
+    rest do, drives onto the rails 10 to 22 s before the train gets there, if it can stand there for 5 s by then, and
+    stands with its middle 0.6 to 1.6 m from that axis while the train comes; with the train stopped short of the
+    crossing it drives on. Four in ten drive over before the train without stopping there: from the waiting place at
+    15 km/h, timed to have the middle of the car over that axis from 0.85 s after the train gets to the crossing to 1.5 s
+    before it (one in five of them 5 to 14 s before it), a car which falls behind that stopping again short of the way of
+    the train; or, coming up to the crossing at more than 25 km/h, without braking, if that takes it over from 0.2 s after
+    the train gets there to 2.5 s before it. None does it with a rail vehicle on the crossing already, nor behind a
+    vehicle standing past it, and with a rail vehicle on the rails a car of theirs going no faster than 20 km/h whose
+    front is in the room of those rails stays where it is (by the rules of the careful a car among the rails drives on:
+    one caught there as it braked drove into the side of the train). The signals of the road at the crossing which tell
+    them to stop read as clear to them meanwhile (`road collisions: the driver of <vehicle> is careless of the train
+    which comes, and <what it does>`, and for one which drove onto the rails `... is careless no more, at N km/h, with
+    the train N s from the crossing`). Who is careless before which train, and how, follows from the names of the two and
+    the seed of the run, no draw is made for it, and a snapshot keeps what the driver is doing. Buses and lorries stay
+    careful: a bus going into the side of an empty wagon put it off the rails. Before trains at 81 and 86 km/h, of 80 cars
+    at two crossings: all 29 which stopped too late and all 12 which stalled were run into, of the 25 which drove over
+    17 were run into and 8 got away, seven of those with the train 0.0 or 0.1 s from the crossing as the car left its
+    way, and 14 waited. On quarkmce with 42 road vehicles, in 2 h 55 min: 3 and 8 cars wrecked with a share of 20 (two
+    runs), 21 and 24 with 100, no rail vehicle off the rails and no car driven into a train in any; none wrecked with 0,
+    as before. Needs: `physics.collisions.road.yield yes`, the default.
   - **they act in the debug mode too** (`physics.collisions.road.debugmode`, default `yes`): with the debug mode on, the
     cars are wrecked, the hits heard and the wrecks taken off the roads and brought back as without it. Before, the debug
     mode left only the log lines (`road collision: <train> hit <car> at N km/h`, then `<car> and <train> no longer in

@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-// where a search along the tracks (TDynamicObject::find_vehicle(), FindClosedCrossing()) goes at the crossroads of roads, and that it
+// where a search along the tracks (TDynamicObject::find_vehicle(), FindCrossingWay()) goes at the crossroads of roads, and that it
 // goes along the rails as it did before it knew them (vehicle/dynamic/trackwalk.h, world/crossways.h)
 
 namespace {

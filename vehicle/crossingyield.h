@@ -142,26 +142,39 @@ std::optional<Stop> StopBefore(std::span<Crossing const> Crossings, double Lengt
 double WayOut(double Queue, double Told, double Length);
 
 // the careless drivers (physics.collisions.road.careless): before a train which comes, not one which is on the crossing, a share
-// of the drivers of the cars does one of two things the others don't, whatever the signals of the road tell them. which driver
+// of the drivers of the cars does one of three things the others don't, whatever the signals of the road tell them. which driver
 // does which before which train is no draw of the simulation: it follows from a number of the car and the number of the train,
-// so it is the same each time the driver looks, and after a snapshot put back
+// so it is the same each time the driver looks, and after a snapshot put back.
+// what they do is what goes wrong at a crossing, not a car driven at a train: none of them drives onto the rails right before
+// the train to stand there (as the second manner did at first: a car which waited, set off four to five seconds before the
+// train and stopped in its way was seen to do it on purpose)
 enum class Manner {
 	careful, // waits short of the rails
 	noseIn, // stops too late: with the nose of the car in the way of the train
-	pullsOut // waits, then drives onto the rails right before the train
+	stalls, // waits, then drives onto the rails long before the train gets there, and comes to stand on them
+	crosses // drives over before the train without stopping: from its waiting place, or without waiting there at all
 };
+// of the careless, the share of each of the first two manners; the rest crosses
+inline constexpr double noseInShare{0.3};
+inline constexpr double stallsShare{0.3};
 // [kg] the road vehicles whose drivers may be careless: from a small car to a van. not somebody on foot, nor a bus or a lorry:
 // a bus of 12 t going into the side of an empty wagon at 30 km/h put it off the rails, and the wagons behind it
 inline constexpr double carelessLeastMass{400.0};
 inline constexpr double carelessMostMass{3500.0};
+// [m] to each side of the axis of its rails a rail vehicle is taken to be this wide
+inline constexpr double trainHalfWidth{1.5};
 // [m] where the front of a car comes to stand whose driver stops too late, from the axis of the rails: from this far short of
-// it to this far past it, by the car and the train. a rail vehicle is some 1.5 m wide to each side of the axis, and a car
-// comes to stand up to half a metre short of where it is to
+// it to this far past it, by the car and the train. a car comes to stand up to half a metre short of where it is to, still
+// within the width of the train
 inline constexpr double noseShort{0.8};
 inline constexpr double nosePast{0.5};
 // [m] and how far from that place the driver of a car coming up to the crossing gives up stopping before the rails: further
 // off it is one more car on the road to a closed crossing, which may be open again by the time it gets there
 inline constexpr double noseReach{60.0};
+// [s] a car which stands short of the rails already moves up to that place only with the train this far away or further: it
+// stands there by the time the train comes. with two trains meeting at a crossing, a car which waited for the first one set
+// off for the place as it had passed, half a second before the second one
+inline constexpr double noseLeast{8.0};
 // [m] where the middle of a car comes to stand which is driven onto the rails before a train: from this far to this far from
 // their axis, short of it or past it. not on the axis: a train carries a car it runs into in the middle along with it, one it
 // runs into off the middle it throws aside
@@ -173,9 +186,46 @@ inline constexpr double pullOutAcceleration{2.0};
 inline constexpr double pullOutBraking{2.5};
 // [s] how long it takes its driver to get it going, and to get it braking
 inline constexpr double pullOutReaction{0.3};
-// [s] how much later than in time to be there before the train a driver still sets off: the front of the car is on the rails
-// before its middle
+// [s] how much later than at its time a driver who stood there then still sets off
 inline constexpr double pullOutWindow{1.2};
+// [s] how long before the train gets to the crossing a car which stalls on the rails sets off, from this to this, by the car and
+// the train; one which comes to its waiting place later than that sets off from there at once
+inline constexpr double stallLeast{10.0};
+inline constexpr double stallMost{22.0};
+// [s] and how long it stands there before the train at least: with less than that left once it would be there, it stays where
+// it waits. it is to be seen standing on the rails as the train comes, not driving onto them
+inline constexpr double stallAhead{5.0};
+// [km/h] what a car driven over before the train from its waiting place is told to go at, as around the barriers of the
+// crossing
+inline constexpr double crossPace{15.0};
+// how it does that, for reckoning when it is over: as a car of the AI 4.8 m long did it, which was 0.5 m further on a second
+// after it was told to go, 3.0 m after two and 9.1 m after 3.4 s, at 15.8 km/h from 2.5 s on. [s] how long its driver takes
+// to get it going, [m/s²] what it speeds up at, and [km/h] what it goes at then. one still rolling up to its place at 1 km/h
+// as it was told to got going only 1.7 s later
+inline constexpr double crossReaction{0.3};
+inline constexpr double crossAcceleration{2.1};
+inline constexpr double crossPaceGone{15.8};
+// [s] where the car is when the train gets to the crossing: its middle over the axis of the rails from crossLate after that to
+// crossAhead before it, by the car and the train. a train of trainHalfWidth runs into a car 4.5 m long going at that pace
+// whose middle is over the axis up to 0.9 s before or after; the train gets to the lane of the car a little after it gets
+// to the road, so of the cars of the AI before trains at 80 to 90 km/h those up to 0.5 s ahead were run into and those 0.6 s
+// ahead or more got away. by the times here about three out of five are run into, at their front, their middle or their
+// rear, and the others get away by up to 0.9 s. none is later than crossLate: it would go into the side of the train
+inline constexpr double crossLate{0.85};
+inline constexpr double crossAhead{1.5};
+// of those who drive over before the train, the share who do so early, this long before the train at least and at most [s]:
+// nothing comes of it, as of most of the driving over a closed crossing
+inline constexpr double crossEarlyShare{0.2};
+inline constexpr double crossEarlyLeast{5.0};
+inline constexpr double crossEarlyMost{14.0};
+// [km/h] a car coming up to the crossing faster than this, whose driver is one of those, doesn't brake for it if that takes it
+// over from runLate after the train gets there to runAhead before it [s], reckoned from as far as runReach [m] before the axis
+// of the rails. not later than runLate: a car going that fast is past in half a second, and one later than that would be
+// driven into the side of the train
+inline constexpr double runLeast{25.0};
+inline constexpr double runLate{0.2};
+inline constexpr double runAhead{2.5};
+inline constexpr double runReach{90.0};
 // [km/h] a car slower than this stands
 inline constexpr double standstill{2.0};
 // [m] a car standing nearer than this to the room of the first rails is the one waiting there
@@ -185,10 +235,19 @@ inline constexpr double signalReach{25.0};
 
 // the manner of the driver of the Car before the Train (numbers of theirs, any), with Share [%] of the drivers careless
 Manner MannerOf(double Share, std::uint32_t Car, std::uint32_t Train);
-// a number from 0 up to 1 of the Car and the Train, another one than the one MannerOf() goes by
+// a number from 0 up to 1 of the Car and the Train, another one than the one MannerOf() goes by: where the car comes to stand
 double Fraction(std::uint32_t Car, std::uint32_t Train);
-// [s] how long before a train gets to the crossing a car sets off to stand Distance [m] further on by then, from standing
+// and one more of them, another one again: when it sets off
+double Chance(std::uint32_t Car, std::uint32_t Train);
+// [s] how long a car takes to stand Distance [m] further on, from standing
 double PullOutTime(double Distance);
+// [s] how long a car driven over at crossPace takes to be Distance [m] further on, from standing
+double CrossTime(double Distance);
+// [s] and one on its way, going at Speed [km/h] now
+double CrossTimeLeft(double Distance, double Speed);
+// [s] how long before the train gets to the crossing the middle of a car which crosses is over the axis of the rails (after it
+// negative), by the Chance of the car and the train
+double CrossMargin(double Chance);
 
 // the road ahead of a car, as its driver reckons it
 struct Road {
@@ -210,20 +269,39 @@ struct Way {
 	bool heedless{false};
 	double signalsFrom{0.0};
 	double signalsTo{0.0};
-	bool pullsOut{false}; // it sets off for the rails before a train now, or is on its way there, or stands there, since it did
+	// it sets off for the rails before a train now, or is on its way onto them or over them, or stands on them, since it did;
+	// no longer heedless with that: it stopped short of them again on its way (crosses)
+	bool pullsOut{false};
+	Manner manner{Manner::careful}; // of a heedless driver, what it does
+	double pace{0.0}; // [km/h] it goes no faster than this meanwhile; 0: as fast as it likes
+	double arrives{never}; // [s] till the train it is heedless of gets to the crossing
+	double margin{0.0}; // [s] how long before the train one which crosses is over the axis of the rails, reckoned as it set off
 };
 // what the car Length [m] long does at the crossings on its way, each given once, in any order: StopBefore() for a careful
 // driver, with the WayOut() of the Ahead; a careless one before a train which comes
 //
 // noseIn: the car, once within noseReach of the place, stops with its front noseShort short of the axis of the rails the train
-// comes on to nosePast past it, over the rails before those if there are any.
-// pullsOut: the car waits as the others do. standing there, it sets off when the train is PullOutTime() away, up to
-// pullOutWindow later, goes as it likes till it has to brake at pullOutBraking, and stops with its middle pullOutNear to
-// pullOutFar from the axis of those rails, short of it or past it.
+// comes on to nosePast past it, over the rails before those if there are any; one standing short of the rails only with the
+// train noseLeast away or more.
+// stalls: the car waits as the others do. standing there, it sets off once the train is stallLeast to stallMost away (by the
+// car and the train), as long as it would still stand on the rails for stallAhead before the train, goes as it likes till it
+// has to brake at pullOutBraking, and stops with its middle pullOutNear to pullOutFar from the axis of those rails, short of
+// it or past it. there it stands while the train comes: one which stops before the crossing doesn't come any more, and the
+// car drives on.
+// crosses: the car waits as the others do. standing there, it sets off when the train is CrossTime() and CrossMargin() away, up
+// to pullOutWindow later if it stood there only then, though never to be over later than crossLate after the train gets
+// there, and drives over at crossPace without stopping; one in crossEarlyShare of them long before the train. short of the
+// way of the train still, it goes on only while it would be over no later than that (CrossTimeLeft()): one which is slower
+// stops however near it is (Stop::occupied, not heedless any more) till the train has passed. coming up to the crossing at more
+// than runLeast, within runReach of the rails, it doesn't brake at all if it would be over runLate after the train gets there
+// to runAhead before it, and goes as fast as it likes.
 // a car more than creep past its place already is no longer stopped for it: it drives on.
-// the stop of either is one the car makes however near it is (Stop::occupied), Stop::front that much past where its front is
-// to stand as it stops short of a place (stopShort). neither with a rail vehicle on any of the crossings, which a car doesn't
-// drive into, nor behind a vehicle standing past them
+// the stop of the first two is one the car makes however near it is (Stop::occupied), Stop::front that much past where its
+// front is to stand as it stops short of a place (stopShort). none of this with a rail vehicle on any of the crossings, which a
+// car doesn't drive into, nor behind a vehicle standing past them. with a rail vehicle on rails whose room the front of the
+// car is in, a car of such a driver (Who.share above 0) going no faster than at a crawl stays where it is, however near,
+// where the careful drive on to clear the rails: a car caught on its way to stop there, or sliding in as it braked for the
+// train, drove on into the side of the train
 Way WayOver(std::span<Crossing const> Crossings, double Length, Road const &Ahead, Driver const &Who);
 
 // [m] how far Point is ahead of End along Heading, in the plan; Heading is of unit length and lies level at End
